@@ -1,5 +1,5 @@
 {
-  "_leia": "Como o ZallOS abre cada emulador. Para corrigir sem recompilar, copie este arquivo para /sdcard/ZallOS/emulators.json e edite. Marcas {rom} caminho do arquivo, {romUri} content:// da ROM, {pkg} pacote encontrado, {core} core do RetroArch. \"install\" diz de onde o ZallOS baixa o APK oficial. Entradas com \"check\": true ainda precisam ser testadas no RG DS.",
+  "_leia": "Como o ZallOS abre cada emulador. Para corrigir sem recompilar, copie este arquivo para /sdcard/ZallOS/emulators.json e edite. Marcas {rom} caminho do arquivo, {romName} só o nome do arquivo, {romUri} content:// da ROM, {pkg} pacote encontrado, {core} core do RetroArch. \"install\" diz de onde o ZallOS baixa o APK oficial. Entradas com \"check\": true ainda precisam ser testadas no RG DS.",
   "emulators": [
     {"id":"retroarch","name":"RetroArch","packages":["com.retroarch.aarch64","com.retroarch","com.retroarch.ra32"],
      "activity":"com.retroarch.browser.retroactivity.RetroActivityFuture",
@@ -33,7 +33,7 @@
      "install":{"github":"hrydgard/ppsspp","url":"https://www.ppsspp.org/files/{ver_}/ppsspp.apk"}},
 
     {"id":"seedlessds","name":"SeedlessDS","packages":["com.seedlessds.app","com.seedlessds.app.playstore"],"label":"SeedlessDS",
-     "activity":"com.seedlessds.app.emu.EmulatorActivity","action":"VIEW","data":"{romUri}","extras":{"rom_path":"{rom}","rom_uri":"{romUri}"},"ra":true,
+     "activity":"com.seedlessds.app.emu.EmulatorActivity","extras":{"rom_path":"{romName}"},"ra":true,
      "install":{"github":"SapphireRhodonite/SeedlessDS","asset":"release\\.apk$"}},
     {"id":"pocketnative","name":"Pocket Native","packages":[],"label":"Pocket Native","check":true,
      "install":{"github":"whovian64/pocket-native","asset":"pocket-native\\.apk$"}},

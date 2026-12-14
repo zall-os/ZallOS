@@ -33,7 +33,7 @@ object Launcher {
         val e = emuFor(store, sys) ?: return "Nenhum emulador configurado para ${sys.name}"
         val pkg = resolvePackage(ctx, e, store) ?: return "Instale o ${e.name} em Opções › Instalar emuladores"
         val romUri = RomProvider.uri(g.path)
-        fun fill(t: String) = t.replace("{rom}", g.path).replace("{romUri}", romUri.toString())
+        fun fill(t: String) = t.replace("{romName}", java.io.File(g.path).name).replace("{rom}", g.path).replace("{romUri}", romUri.toString())
             .replace("{pkg}", pkg).replace("{core}", e.core.orEmpty())
 
         val i: Intent
