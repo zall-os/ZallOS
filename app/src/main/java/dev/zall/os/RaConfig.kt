@@ -55,6 +55,11 @@ object RaConfig {
         want["menu_swap_ok_cancel_buttons"] = if (store.raNintendo) "true" else "false"
         want["input_menu_toggle_gamepad_combo"] = "2"
         remaps(store.raNintendo)
+        // N64 mais leve no RG DS (Mupen64Plus-Next): resolução nativa da tela, recompilador e renderizador em outra thread
+        want["global_core_options"] = "true"
+        val opt = File(f.parentFile, "retroarch-core-options.cfg"); want["core_options_path"] = opt.path
+        merge(opt, mapOf("mupen64plus-rdp-plugin" to "gliden64", "mupen64plus-43screensize" to "640x480", "mupen64plus-cpucore" to "dynamic_recompiler",
+            "mupen64plus-ThreadedRenderer" to "True", "mupen64plus-MultiSampling" to "0", "mupen64plus-txFilterMode" to "None"))
         val lines = (if (f.isFile) f.readLines() else emptyList()).filterNot { l ->
             // apaga os botões fixos que a 0.7.2 escreveu (eles anulavam o perfil automático: direcional e analógicos mortos)
             val k = l.substringBefore('=').trim()
@@ -69,4 +74,13 @@ object RaConfig {
         f.writeText(lines.joinToString("\n") + "\n")
         f.path
     }.getOrNull()
+
+    /** grava chaves num arquivo no formato do RetroArch, mantendo as outras */
+    private fun merge(f: File, want: Map<String, String>) {
+        val lines = if (f.isFile) f.readLines().toMutableList() else mutableListOf()
+        val seen = HashSet<String>()
+        for (i in lines.indices) { val k = lines[i].substringBefore('=').trim(); want[k]?.let { v -> lines[i] = "$k = \"$v\""; seen += k } }
+        want.filterKeys { it !in seen }.forEach { (k, v) -> lines += "$k = \"$v\"" }
+        f.writeText(lines.joinToString("\n") + "\n")
+    }
 }

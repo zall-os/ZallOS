@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashLog()
+        Launcher.appCtx = applicationContext
         Catalog.load(this)
         Ui.init(this)
         app = App(this)

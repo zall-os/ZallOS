@@ -28,13 +28,15 @@
 
     {"id":"melonds","name":"melonDS","packages":["me.magnum.melonds"],"activity":"me.magnum.melonds.ui.emulator.EmulatorActivity",
      "extras":{"uri":"{romUri}"},"flags":["clear_task","clear_top"],"ra":true,"check":true},
-    {"id":"ppsspp","name":"PPSSPP","packages":["org.ppsspp.ppssppgold","org.ppsspp.ppsspp"],"activity":"org.ppsspp.ppsspp.PPSSPPActivity",
+    {"id":"ppsspp","name":"PPSSPP","packages":["org.ppsspp.ppssppgold","org.ppsspp.ppsspp"],"activity":"org.ppsspp.ppsspp.PpssppActivity",
      "action":"VIEW","data":"{romUri}","flags":["clear_task","clear_top"],"ra":true,
      "install":{"github":"hrydgard/ppsspp","url":"https://www.ppsspp.org/files/{ver_}/ppsspp.apk"}},
 
     {"id":"seedlessds","name":"SeedlessDS","packages":["com.seedlessds.app","com.seedlessds.app.playstore"],"label":"SeedlessDS",
      "activity":"com.seedlessds.app.emu.EmulatorActivity","extras":{"rom_path":"{romName}"},"ra":true,
      "install":{"github":"SapphireRhodonite/SeedlessDS","asset":"release\\.apk$"}},
+    {"id":"duckstation","name":"DuckStation","packages":["com.github.stenzek.duckstation"],"activity":"com.github.stenzek.duckstation.EmulationActivity",
+     "extras":{"bootPath":"{rom}"},"flags":["clear_task","clear_top"],"ra":true},
     {"id":"pocketnative","name":"Pocket Native","packages":[],"label":"Pocket Native","check":true,
      "install":{"github":"whovian64/pocket-native","asset":"pocket-native\\.apk$"}},
     {"id":"azahar","name":"Azahar","packages":["org.azahar_emu.azahar","io.github.lime3ds.android"],"label":"Azahar",

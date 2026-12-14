@@ -8,8 +8,14 @@ import android.net.Uri
 /** Abre o jogo no emulador escolhido para o sistema. Devolve uma mensagem de erro ou null. */
 object Launcher {
 
-    fun emuFor(store: Store, sys: Sys): Emu? =
-        (store.emuFor(sys.id)?.let { Catalog.emus[it] }) ?: sys.emus.firstNotNullOfOrNull { Catalog.emus[it] }
+    var appCtx: Context? = null
+    /** emulador do sistema: o escolhido; senão o primeiro da lista que está instalado; senão o primeiro da lista */
+    fun emuFor(store: Store, sys: Sys): Emu? {
+        store.emuFor(sys.id)?.let { Catalog.emus[it] }?.let { return it }
+        val list = sys.emus.mapNotNull { Catalog.emus[it] }
+        val ctx = appCtx ?: return list.firstOrNull()
+        return list.firstOrNull { runCatching { resolvePackage(ctx, it, store) != null }.getOrDefault(false) } ?: list.firstOrNull()
+    }
 
     fun installed(ctx: Context, pkg: String) = runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
 

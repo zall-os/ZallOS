@@ -1,6 +1,6 @@
 [
   {"id":"nds","name":"Nintendo DS","short":"DS","color":"#2f8cff","folders":["nds","NDS"],"exts":["nds","zip","7z"],"emus":["seedlessds","ra_melonds","melonds"]},
-  {"id":"3ds","name":"Nintendo 3DS","short":"3DS","color":"#d6334a","folders":["3ds","n3ds","3DS"],"exts":["3ds","cci","cia","cxi","3dsx","app"],"emus":["pocketnative","azahar"]},
+  {"id":"3ds","name":"Nintendo 3DS","short":"3DS","color":"#d6334a","folders":["3ds","n3ds","3DS"],"exts":["3ds","cci","cia","cxi","3dsx","app"],"emus":["azahar","pocketnative"]},
   {"id":"gba","name":"Game Boy Advance","short":"GBA","color":"#7b5cff","folders":["gba","GBA"],"exts":["gba","zip","7z"],"emus":["ra_mgba","ra_gpsp"]},
   {"id":"gbc","name":"Game Boy Color","short":"GBC","color":"#ff5c8a","folders":["gbc","GBC"],"exts":["gbc","gb","zip","7z"],"emus":["ra_gambatte","ra_sameboy"]},
   {"id":"gb","name":"Game Boy","short":"GB","color":"#8fb339","folders":["gb","GB"],"exts":["gb","zip","7z"],"emus":["ra_gambatte","ra_sameboy"]},
@@ -8,7 +8,7 @@
   {"id":"nes","name":"NES","short":"NES","color":"#e04848","folders":["nes","fc","NES"],"exts":["nes","zip","7z"],"emus":["ra_fceumm","ra_mesen"]},
   {"id":"n64","name":"Nintendo 64","short":"N64","color":"#21b573","folders":["n64","N64"],"exts":["z64","n64","v64","zip","7z"],"emus":["ra_mupen64","ra_parallel"]},
   {"id":"md","name":"Mega Drive","short":"MD","color":"#3a3f4b","folders":["md","megadrive","genesis","MD"],"exts":["md","gen","bin","smd","zip","7z"],"emus":["ra_genesisgx","ra_picodrive"]},
-  {"id":"ps1","name":"PlayStation","short":"PS1","color":"#8a97a8","folders":["ps1","psx","PS1"],"exts":["chd","pbp","cue","m3u","iso"],"emus":["ra_pcsxrearmed","ra_swanstation"]},
+  {"id":"ps1","name":"PlayStation","short":"PS1","color":"#8a97a8","folders":["ps1","psx","PS1"],"exts":["chd","pbp","cue","m3u","iso"],"emus":["duckstation","ra_swanstation","ra_pcsxrearmed"]},
   {"id":"psp","name":"PSP","short":"PSP","color":"#1d2b4f","folders":["psp","PSP"],"exts":["iso","cso","chd","pbp"],"emus":["ppsspp","ra_ppsspp"]},
   {"id":"arc","name":"Arcade","short":"ARC","color":"#ff9a1f","folders":["arcade","fbneo","mame","ARC"],"exts":["zip","7z"],"emus":["ra_fbneo","ra_mame2003"]},
   {"id":"and","name":"Jogos Android","short":"APP","color":"#3fb27f","folders":[],"exts":[],"emus":["android"]}
