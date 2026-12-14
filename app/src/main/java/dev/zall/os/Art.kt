@@ -10,7 +10,7 @@ import java.io.File
 /** Imagens: artes dos sistemas (ZallEngine, no APK) e capas/logos/fundos baixados. Com cache pequeno. */
 object Art {
     // memória para as imagens: 1/5 do que o app pode usar (entre 24 e 64 MB), para não ficar recarregando ao passar rápido
-    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt().coerceIn(24 shl 20, 64 shl 20)) {
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 4).toInt().coerceIn(32 shl 20, 128 shl 20)) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val missing: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -27,12 +27,15 @@ object Art {
     ) { r -> Thread(r, "art").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
     private val pending: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    /** imagem que acabou de ser carregada e já saiu da memória: espera um pouco antes de carregar de novo (evita o pisca-pisca sem fim) */
+    private val loadedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private fun later(key: String, load: () -> Bitmap?): Bitmap? {
         cache.get(key)?.let { return it }
         if (key in missing) return null
+        loadedAt[key]?.let { if (System.currentTimeMillis() - it < 3000) return null }
         if (pending.add(key)) worker.execute {
             val b = runCatching(load).getOrNull()
-            if (b == null) missing += key else cache.put(key, b)
+            if (b == null) missing += key else { cache.put(key, b); loadedAt[key] = System.currentTimeMillis() }
             pending.remove(key)
             if (b != null) onLoaded?.invoke()
         }

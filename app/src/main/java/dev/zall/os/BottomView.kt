@@ -409,7 +409,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val ls = lines(size).take(3)
         // logo personalizada do jogo (opção), senão o nome escrito
         // logos dos vizinhos já vão sendo carregadas (pedidas antes: a do jogo atual, pedida por último, sai primeiro)
-        if (app.store.listLogo) for (d in intArrayOf(2, -2, 1, -1)) games.getOrNull(app.gi + d)?.takeIf { it.pkg == null }?.let { Art.media(it, Scraper.Kind.LOGO, 720) }
+        if (app.store.listLogo) for (d in intArrayOf(1, -1)) games.getOrNull(app.gi + d)?.takeIf { it.pkg == null }?.let { Art.media(it, Scraper.Kind.LOGO, 720) }
         val logo = if (app.store.listLogo && g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720)?.takeIf { it.width >= 240 || it.height >= 120 } else null
         var y: Float
         if (logo != null) {
