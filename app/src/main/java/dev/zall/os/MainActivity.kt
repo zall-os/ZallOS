@@ -108,7 +108,8 @@ class MainActivity : Activity() {
                 if (pkg != null && System.currentTimeMillis() - app.playAt > 12_000) {
                     val open = Closer.instance?.hasWindow(pkg)
                     gone = if (open == false) gone + 1 else 0
-                    if (gone >= 2) { runOnUiThread { app.endPlay(quit = false); app.openPkg?.let { if (app.store.closeEmu) app.closeOpen() } }; break }
+                    // saiu pelo emulador: só volta para o ZallOS (sem abrir a tela de Forçar parada)
+                    if (gone >= 2) { runOnUiThread { app.endPlay(quit = false); app.openPkg = null }; break }
                 }
                 // RetroArch com comandos de rede ligados responde; se parar de responder, o jogo foi fechado
                 if (isRa && System.currentTimeMillis() - app.playAt > 20_000) {
@@ -265,7 +266,8 @@ class MainActivity : Activity() {
         if (app.mode == App.Mode.PLAY) return   // o jogo segue na tela de cima
         app.store.finishSession()   // voltou do jogo: soma o tempo jogado
         // voltou do jogo de duas telas: fecha o emulador (ele já está em segundo plano)
-        if (app.store.closeEmu && app.openPkg != null) window.decorView.postDelayed({ if (app.mode != App.Mode.LAUNCH) app.closeOpen() }, 1200)
+        // (não abre mais a tela de Forçar parada ao voltar: o emulador já saiu pelo menu dele)
+        app.openPkg = null
         if (top == null && otherDisplay() != null) layoutScreens()
         app.redraw()
     }
