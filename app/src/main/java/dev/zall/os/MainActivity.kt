@@ -33,6 +33,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashLog()
         Catalog.load(this)
         Ui.init(this)
         app = App(this)
@@ -64,6 +65,25 @@ class MainActivity : Activity() {
         return id
     }
 
+    /**
+     * Erro numa tarefa de fundo não derruba mais o ZallOS (fica só anotado). Se o ZallOS fechar por erro,
+     * na próxima abertura ele mostra o que foi, para dar para mandar uma foto.
+     */
+    private fun installCrashLog() {
+        val log = java.io.File(filesDir, "crash.txt")
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { log.writeText("${BuildConfig.VERSION_NAME} · ${t.name}\n" + android.util.Log.getStackTraceString(e).lines().take(14).joinToString("\n")) }
+            if (t === android.os.Looper.getMainLooper().thread) prev?.uncaughtException(t, e)
+        }
+        if (log.isFile) {
+            val txt = log.readText(); log.delete()
+            window.decorView.postDelayed({ runCatching {
+                AlertDialog.Builder(this).setTitle("O ZallOS fechou por um erro").setMessage("Tire uma foto desta tela e mande para corrigir:\n\n$txt")
+                    .setPositiveButton("OK", null).show() } }, 1500)
+        }
+    }
+
     fun restoreTop() { if (top == null) layoutScreens() }
 
     private var watcher: Thread? = null
@@ -77,7 +97,7 @@ class MainActivity : Activity() {
             while (app.mode == App.Mode.PLAY && !Thread.currentThread().isInterrupted) {
                 runCatching { Thread.sleep(5000) }.onFailure { return@Thread }
                 val g = app.playing ?: break
-                if (System.currentTimeMillis() - lastAch > 60_000) { lastAch = System.currentTimeMillis(); Cheevos.progress(app.store, g, force = true); app.redraw() }
+                if (System.currentTimeMillis() - lastAch > 60_000) { lastAch = System.currentTimeMillis(); runCatching { Cheevos.progress(app.store, g, force = true) }; app.redraw() }
                 // RetroArch com comandos de rede ligados responde; se parar de responder, o jogo foi fechado
                 if (isRa && System.currentTimeMillis() - app.playAt > 20_000) {
                     misses = if (RaCmd.alive()) 0 else misses + 1
