@@ -98,11 +98,18 @@ class MainActivity : Activity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val isRa = app.playEmu?.id?.startsWith("ra_") == true
         watcher = Thread {
-            var misses = 0; var lastAch = 0L
+            var misses = 0; var lastAch = 0L; var gone = 0
             while (app.mode == App.Mode.PLAY && !Thread.currentThread().isInterrupted) {
-                runCatching { Thread.sleep(5000) }.onFailure { return@Thread }
+                runCatching { Thread.sleep(3000) }.onFailure { return@Thread }
                 val g = app.playing ?: break
                 if (System.currentTimeMillis() - lastAch > 60_000) { lastAch = System.currentTimeMillis(); runCatching { Cheevos.progress(app.store, g, force = true) }; app.redraw() }
+                // o emulador fechou (saiu pelo menu dele)? o serviço do ZallOS vê se ainda tem janela dele em alguma tela
+                val pkg = g.pkg ?: app.openPkg
+                if (pkg != null && System.currentTimeMillis() - app.playAt > 12_000) {
+                    val open = Closer.instance?.hasWindow(pkg)
+                    gone = if (open == false) gone + 1 else 0
+                    if (gone >= 2) { runOnUiThread { app.endPlay(quit = false); app.openPkg?.let { if (app.store.closeEmu) app.closeOpen() } }; break }
+                }
                 // RetroArch com comandos de rede ligados responde; se parar de responder, o jogo foi fechado
                 if (isRa && System.currentTimeMillis() - app.playAt > 20_000) {
                     misses = if (RaCmd.alive()) 0 else misses + 1

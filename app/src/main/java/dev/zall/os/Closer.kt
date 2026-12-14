@@ -57,6 +57,12 @@ class Closer : AccessibilityService() {
         return wins.mapNotNull { runCatching { it.root }.getOrNull() }.firstOrNull { it.packageName?.toString() == "com.android.settings" }
     }
 
+    /** o app [pkg] ainda tem janela aberta em alguma tela? (null = não dá para saber) */
+    fun hasWindow(pkg: String): Boolean? = runCatching {
+        val wins = if (android.os.Build.VERSION.SDK_INT >= 30) getWindowsOnAllDisplays().let { m -> (0 until m.size()).flatMap { m.valueAt(it) } } else windows
+        wins.any { w -> runCatching { w.root?.packageName?.toString() == pkg }.getOrDefault(false) }
+    }.getOrNull()
+
     private fun AccessibilityNodeInfo.postDelayedFinish() { android.os.Handler(mainLooper).postDelayed({ finish() }, 350) }
 
     private fun click(n: AccessibilityNodeInfo): Boolean {

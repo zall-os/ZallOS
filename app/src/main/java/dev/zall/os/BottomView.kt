@@ -555,49 +555,34 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     private fun play(c: Canvas) {
         val g = app.playing ?: return
         val isRa = app.playEmu?.id?.startsWith("ra_") == true
-        val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 160)
-        if (cover != null) ui.boxArt(c, cover, 16f, 40f, 56f, 56f, 6f, center = true) else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, 16f, 40f, 56f)
-        ui.txt(c, g.title, 84f, 62f, 17f, Pal.text, maxW = if (isRa) 270f else 380f)
+        // perfil do RetroAchievements em destaque: foto grande, nome e se está conectado
+        val connected = Cheevos.connected(app.store)
+        val on = connected && (!isRa || app.store.raToken.isNotEmpty())
+        ui.card(c, 16f, 40f, 608f, 100f, 16f)
+        val ring = if (on) 0xFF21B573.toInt() else 0xFF8A93A3.toInt()
+        ui.round(c, 26f, 48f, 84f, 84f, 20f, ring)
+        val av = avatar
+        if (av != null && connected) ui.bitmap(c, av, 29f, 51f, 78f, 78f, 18f)
+        else { ui.round(c, 29f, 51f, 78f, 78f, 18f, Pal.card); ui.txt(c, "🏆", 68f, 104f, 34f, Pal.text, align = Paint.Align.CENTER) }
+        val nx = 124f
+        ui.txt(c, if (connected) app.store.raUser else "RetroAchievements", nx, 74f, 21f, Pal.text, maxW = 300f, weight = 900)
+        val status = when {
+            !connected -> "○ Não conectado · toque para entrar"
+            isRa && app.store.raToken.isEmpty() -> "○ RetroArch sem login · toque para entrar"
+            else -> "● Conectado"
+        }
+        ui.txt(c, status, nx, 100f, 14f, if (on) 0xFF21A35E.toInt() else 0xFFF2843A.toInt(), maxW = 300f, weight = 800)
         val min = (System.currentTimeMillis() - app.playAt) / 60_000
-        ui.txt(c, "jogando há ${min} min · ${app.playEmu?.name ?: "app"}", 84f, 84f, 12f, Pal.muted, bold = false)
-        // login do RetroAchievements no RetroArch, direto daqui
-        if (isRa && app.store.raUser.isNotEmpty()) {
-            val on = app.store.raToken.isNotEmpty()
-            val lbl = if (on) "🏆 ● ${app.store.raUser}" else "🏆 Entrar no RetroAchievements ›"
-            val lw = ui.width(lbl, 12f, 800) + 24f
-            ui.round(c, 624f - lw, 44f, lw, 30f, 15f, if (on) 0xFF21A35E.toInt() else 0xFFF2843A.toInt())
-            ui.txt(c, lbl, 624f - lw / 2, 64f, 12f, Color.WHITE, align = Paint.Align.CENTER, weight = 800)
-            hit(624f - lw, 44f, lw, 30f) { if (on) app.say("RetroArch conectado como ${app.store.raUser} ✓") else app.raLoginFromPlay() }
+        ui.txt(c, "jogando há $min min · ${app.playEmu?.name ?: "app"}", nx, 124f, 12f, Pal.muted, maxW = 300f, bold = false)
+        hit(16f, 40f, 420f, 100f) {
+            when { !connected -> app.act.askRetroAchievements(); isRa && app.store.raToken.isEmpty() -> app.raLoginFromPlay()
+                else -> app.say("Conectado como ${app.store.raUser} ✓") }
         }
-        // botões grandes para o dedo
-        val btns = mutableListOf<Triple<String, Int, () -> Unit>>()
-        // salvar/carregar/menu pela tela de baixo saíram: dependiam dos comandos de rede do RetroArch, que não respondiam
-        if (false) {
-            btns += Triple("Salvar · slot ${app.slot}", 0xFF21B573.toInt()) { app.saveSlot() }
-            btns += Triple("Carregar · slot ${app.slot}", 0xFF2F8CFF.toInt()) { app.loadSlot() }
-            btns += Triple("Menu", 0xFF7B5CFF.toInt()) { app.raCommand("MENU_TOGGLE", "Menu do RetroArch") }
-        }
-        btns += Triple("Fechar jogo", 0xFFE04848.toInt()) { app.endPlay(quit = true) }
-        val bw = (608f - (btns.size - 1) * 8f) / btns.size
-        btns.forEachIndexed { i, (label, col, f) ->
-            val x = 16f + i * (bw + 8f)
-            ui.card(c, x, 106f, bw, 44f, 14f, col)
-            ui.txt(c, label, x + bw / 2, 134f, 14f, Color.WHITE, maxW = bw - 8f, align = Paint.Align.CENTER)
-            hit(x, 106f, bw, 44f, f)
-        }
-        // abas: conquistas | saves (os saves só no RetroArch, que aceita comandos)
-        if (false) {   // aba de Saves desligada junto com os botões
-            var tx = 16f
-            listOf("🏆 Conquistas", "💾 Saves").forEachIndexed { i, t ->
-                val w = ui.width(t, 13f) + 26f; val on = i == app.playTab
-                if (on) ui.round(c, tx, 160f, w, 30f, 15f, Pal.accent) else ui.card(c, tx, 160f, w, 30f, 15f)
-                ui.txt(c, t, tx + w / 2, 180f, 13f, if (on) Color.WHITE else Pal.text, align = Paint.Align.CENTER)
-                hit(tx, 160f, w, 30f) { app.pickPlayTab(i) }
-                tx += w + 6f
-            }
-            if (app.playTab == 1) { slotsGrid(c, g, 198f); return }
-            achList(c, g, 198f)
-        } else achList(c, g, 164f)
+        // capa e nome do jogo, pequenos, à direita
+        val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 160)
+        if (cover != null) ui.boxArt(c, cover, 548f, 50f, 64f, 80f, 6f, center = true) else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, 548f, 58f, 64f)
+        ui.txt(c, g.title, 540f, 96f, 13f, Pal.text, maxW = 100f, align = Paint.Align.RIGHT, weight = 800)
+        achList(c, g, 152f)
     }
 
     // ---------- grade de slots com a fotinho de onde o jogo foi salvo ----------
