@@ -11,23 +11,26 @@ import java.io.File
 object RaConfig {
     fun file(): File = File(Environment.getExternalStorageDirectory(), "ZallOS/retroarch/retroarch.cfg")
 
-    /** botões do controle do RG DS (códigos de tecla do Android) nas posições da Nintendo: A à direita, B embaixo */
-    private fun buttons(nintendo: Boolean): Map<String, String> {
-        // 96 BUTTON_A, 97 BUTTON_B, 99 BUTTON_X, 100 BUTTON_Y
-        val (a, b, x, y) = if (nintendo) listOf("96", "97", "99", "100") else listOf("97", "96", "100", "99")
-        return linkedMapOf(
-            "input_autodetect_enable" to "false",          // usa os botões abaixo, não o perfil automático (que vinha no padrão Xbox)
-            "input_player1_a_btn" to a, "input_player1_b_btn" to b, "input_player1_x_btn" to x, "input_player1_y_btn" to y,
-            "input_player1_l_btn" to "102", "input_player1_r_btn" to "103", "input_player1_l2_btn" to "104", "input_player1_r2_btn" to "105",
-            "input_player1_l3_btn" to "106", "input_player1_r3_btn" to "107",
-            "input_player1_start_btn" to "108", "input_player1_select_btn" to "109",
-            "input_player1_up_btn" to "19", "input_player1_down_btn" to "20", "input_player1_left_btn" to "21", "input_player1_right_btn" to "22",
-            "input_player1_l_x_plus_axis" to "+0", "input_player1_l_x_minus_axis" to "-0", "input_player1_l_y_plus_axis" to "+1", "input_player1_l_y_minus_axis" to "-1",
-            "input_player1_r_x_plus_axis" to "+2", "input_player1_r_x_minus_axis" to "-2", "input_player1_r_y_plus_axis" to "+3", "input_player1_r_y_minus_axis" to "-3",
-            "input_player1_analog_dpad_mode" to "0",
-            "input_menu_toggle_gamepad_combo" to "2",       // L3 + R3 abre o menu (e o botão Menu na tela de baixo)
-            "menu_swap_ok_cancel_buttons" to if (nintendo) "true" else "false",
-        )
+    /** nome de cada núcleo como o RetroArch usa na pasta de remapeamento */
+    private val CORES = listOf("FinalBurn Neo", "FCEUmm", "Gambatte", "Genesis Plus GX", "gpSP", "MAME 2003-Plus", "melonDS DS", "Mesen", "mGBA",
+        "Mupen64Plus-Next", "ParaLLEl N64", "PCSX-ReARMed", "PicoDrive", "PPSSPP", "SameBoy", "Snes9x", "Snes9x 2010", "SwanStation", "Beetle PSX", "Beetle PSX HW")
+
+    private fun remapDir() = File(file().parentFile, "remaps")
+
+    /**
+     * Padrão Nintendo sem perder direcional e analógicos: o perfil automático do controle continua ligado
+     * (ele mapeia D‑pad e sticks), e cada núcleo ganha um remapeamento que troca A↔B e X↔Y dentro do jogo.
+     * O menu do RetroArch troca OK/Cancelar.
+     */
+    private fun remaps(nintendo: Boolean) {
+        val dir = remapDir()
+        for (core in CORES) {
+            val f = File(File(dir, core), "$core.rmp")
+            if (nintendo) { f.parentFile?.mkdirs()
+                f.writeText("input_libretro_device_p1 = \"1\"\ninput_remap_port_p1 = \"0\"\n" +
+                    "input_player1_btn_a = \"0\"\ninput_player1_btn_b = \"8\"\ninput_player1_btn_x = \"1\"\ninput_player1_btn_y = \"9\"\n")
+            } else f.delete()
+        }
     }
 
     /** escreve as chaves do ZallOS e devolve o caminho para o CONFIGFILE */
@@ -45,7 +48,13 @@ object RaConfig {
         if (store.raToken.isNotEmpty()) { want["cheevos_token"] = store.raToken; want["cheevos_password"] = "" }
         // fechar pela tela de baixo: sai na hora, sem pedir confirmação
         want["quit_press_twice"] = "false"; want["confirm_quit"] = "false"; want["quit_on_close_content"] = "1"
-        want.putAll(buttons(store.raNintendo))
+        // volta o perfil automático do controle (direcional e analógicos) e troca A/B, X/Y por remapeamento
+        want["input_autodetect_enable"] = "true"
+        want["input_remapping_directory"] = remapDir().path
+        want["auto_remaps_enable"] = "true"; want["remap_save_on_exit"] = "false"
+        want["menu_swap_ok_cancel_buttons"] = if (store.raNintendo) "true" else "false"
+        want["input_menu_toggle_gamepad_combo"] = "2"
+        remaps(store.raNintendo)
         val lines = if (f.isFile) f.readLines().toMutableList() else mutableListOf()
         val seen = HashSet<String>()
         for (i in lines.indices) {
