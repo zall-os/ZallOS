@@ -103,6 +103,23 @@ class MainActivity : Activity() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
     }
+    /** bateria: nível 0–100 e se está carregando (lido do aviso fixo do sistema, sem gastar nada) */
+    fun battery(): Pair<Int, Boolean> {
+        val i = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return -1 to false
+        val lvl = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1); val sc = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+        val st = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 0)
+        return (if (lvl < 0) -1 else lvl * 100 / maxOf(1, sc)) to (st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL)
+    }
+
+    /** Wi‑Fi: -1 desligado, 0–3 risquinhos de sinal */
+    fun wifiLevel(): Int {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return -1
+        if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return -1
+        val dbm = caps.signalStrength
+        return when { dbm == Int.MIN_VALUE || dbm == 0 -> 3; dbm > -60 -> 3; dbm > -70 -> 2; dbm > -80 -> 1; else -> 0 }
+    }
+
     fun openWifi() {
         runCatching { startActivity(Intent(Settings.Panel.ACTION_WIFI)) }.onFailure { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
     }

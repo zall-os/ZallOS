@@ -65,16 +65,50 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         hints(c)
     }
 
+    private var batt = -1 to false; private var wifi = -1; private var statusAt = 0L
+
+    /** barra de cima da tela de baixo: logo · Wi‑Fi · bateria · hora · foto do RetroAchievements */
     private fun statusBar(c: Canvas) {
         ui.round(c, 0f, 0f, 640f, 30f, 0f, Pal.bar)
         ui.zallMark(c, 14f, 22f, 17f)
-        ui.txt(c, clock.format(Date()), 626f, 21f, 14f, Pal.text, align = Paint.Align.RIGHT)
-        // foto do perfil do RetroAchievements ao lado da hora
+        val now = System.currentTimeMillis()
+        if (now - statusAt > 20_000) { statusAt = now; batt = app.act.battery(); wifi = app.act.wifiLevel(); postInvalidateDelayed(20_000) }
+        var x = 626f
+        // foto do perfil, maior, encostada na direita (passa um pouco da barra, como um selo)
         avatar?.let {
-            val x = 626f - ui.width(clock.format(Date()), 14f) - 30f
-            ui.bitmap(c, it, x, 4f, 22f, 22f, 6f)
-            ui.border(c, x, 4f, 22f, 22f, 6f, 0xFF21B573.toInt(), 2f)
+            x -= 34f
+            ui.round(c, x - 2f, 0f, 36f, 36f, 10f, 0xFF21B573.toInt())
+            ui.bitmap(c, it, x, 2f, 32f, 32f, 8f)
+            x -= 10f
         }
+        val time = clock.format(Date())
+        ui.txt(c, time, x, 21f, 15f, Pal.text, align = Paint.Align.RIGHT, weight = 900)
+        x -= ui.width(time, 15f, 900) + 14f
+        // bateria: corpo arredondado, pontinha, nível colorido e % do lado
+        val (lvl, chg) = batt
+        if (lvl >= 0) {
+            val pct = "$lvl%"
+            ui.txt(c, pct, x, 20f, 12f, Pal.muted, align = Paint.Align.RIGHT, weight = 800)
+            x -= ui.width(pct, 12f) + 6f
+            val bw = 26f; val bx = x - bw - 3f
+            ui.round(c, bx + bw, 11f, 3f, 8f, 1.5f, Pal.text)
+            ui.border(c, bx, 7f, bw, 16f, 4.5f, Pal.text, 1.8f)
+            val col = when { chg -> 0xFF21B573.toInt(); lvl <= 15 -> 0xFFE04848.toInt(); lvl <= 30 -> 0xFFF2B316.toInt(); else -> 0xFF21B573.toInt() }
+            ui.round(c, bx + 3f, 10f, (bw - 6f) * lvl / 100f, 10f, 2.5f, col)
+            if (chg) ui.txt(c, "⚡", bx + bw / 2, 20f, 11f, Pal.text, align = Paint.Align.CENTER)
+            x = bx - 12f
+        }
+        // Wi‑Fi: três arcos + ponto; apagados conforme o sinal, riscado se desligado
+        val cx = x - 11f; val cy = 22f
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; strokeWidth = ui.s(2.4f) }
+        for (i in 1..3) {
+            p.color = if (wifi >= i) Pal.text else (Pal.text and 0x00FFFFFF) or 0x40000000
+            val r = 4.5f * i
+            c.drawArc(android.graphics.RectF(ui.s(cx - r), ui.s(cy - r), ui.s(cx + r), ui.s(cy + r)), 225f, 90f, false, p)
+        }
+        ui.round(c, cx - 1.8f, cy - 1.8f, 3.6f, 3.6f, 1.8f, if (wifi >= 0) Pal.text else Pal.muted)
+        if (wifi < 0) { p.color = 0xFFE04848.toInt(); c.drawLine(ui.s(cx - 10f), ui.s(cy - 12f), ui.s(cx + 10f), ui.s(cy + 2f), p) }
+        hit(cx - 14f, 0f, 28f, 30f) { app.act.openWifi() }
     }
 
     private fun hints(c: Canvas) {
