@@ -1,0 +1,139 @@
+package dev.zall.os
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
+
+/** Cores do tema (claro/escuro), iguais às do protótipo. */
+object Pal {
+    var dark = false
+    val bg get() = if (dark) 0xFF1B1F27.toInt() else 0xFFEEF1F5.toInt()
+    val line get() = if (dark) 0x09FFFFFF else 0x0B000000
+    val card get() = if (dark) 0xFF262C37.toInt() else Color.WHITE
+    val text get() = if (dark) 0xFFE8ECF2.toInt() else 0xFF2B3340.toInt()
+    val muted get() = if (dark) 0xFF8D97A8.toInt() else 0xFF7A8494.toInt()
+    val track get() = if (dark) 0xFF323946.toInt() else 0xFFE3E8EF.toInt()
+    val bar get() = if (dark) 0xEE20252F.toInt() else 0xEEFFFFFF.toInt()
+    const val accent = 0xFF2F8CFF.toInt()
+    const val ink = 0xFF0B0606.toInt()
+    const val purple = 0xFF7B5CFF.toInt()
+}
+
+/**
+ * Desenho em unidades do protótipo: a tela tem 640 de largura e tudo é multiplicado por [u].
+ * Assim o layout fica igual em qualquer resolução.
+ */
+class Ui {
+    var u = 1f
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+    private val bmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val r = RectF()
+
+    fun s(v: Float) = v * u
+
+    fun background(c: Canvas, w: Int, h: Int) {
+        c.drawColor(Pal.bg)
+        fill.color = Pal.line
+        val step = s(16f); var x = 0f
+        while (x < w) { c.drawRect(x, 0f, x + s(2f), h.toFloat(), fill); x += step }
+        var y = 0f
+        while (y < h) { c.drawRect(0f, y, w.toFloat(), y + s(2f), fill); y += step }
+    }
+
+    fun rect(x: Float, y: Float, w: Float, h: Float): RectF = RectF(s(x), s(y), s(x + w), s(y + h))
+
+    fun round(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, color: Int) {
+        fill.color = color; r.set(s(x), s(y), s(x + w), s(y + h)); c.drawRoundRect(r, s(rad), s(rad), fill)
+    }
+
+    /** cartão com a sombra de "degrau" do protótipo */
+    fun card(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, color: Int = Pal.card) {
+        round(c, x, y + 3f, w, h, rad, if (Pal.dark) 0x59000000 else 0x14000000)
+        round(c, x, y, w, h, rad, color)
+    }
+
+    fun border(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, color: Int, width: Float = 3f) {
+        stroke.color = color; stroke.strokeWidth = s(width); r.set(s(x), s(y), s(x + w), s(y + h)); c.drawRoundRect(r, s(rad), s(rad), stroke)
+    }
+
+    /** listras diagonais (banners e capas geradas) */
+    fun stripes(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, phase: Float = 0f) {
+        c.save()
+        r.set(s(x), s(y), s(x + w), s(y + h))
+        val p = android.graphics.Path().apply { addRoundRect(r, s(rad), s(rad), android.graphics.Path.Direction.CW) }
+        c.clipPath(p)
+        fill.color = 0x1AFFFFFF
+        stroke.color = 0x1AFFFFFF; stroke.strokeWidth = s(18f)
+        var k = -h - 36f + (phase % 36f)
+        while (k < w + h) { c.drawLine(s(x + k), s(y + h), s(x + k + h), s(y), stroke); k += 36f }
+        c.restore()
+    }
+
+    fun txt(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, maxW: Float = 0f, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = true) {
+        text.textSize = s(size); text.color = color; text.textAlign = align
+        text.typeface = if (bold) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
+        var t = str
+        if (maxW > 0) {
+            val n = text.breakText(t, true, s(maxW), null)
+            if (n < t.length) t = t.substring(0, maxOf(0, n - 1)) + "…"
+        }
+        c.drawText(t, s(x), s(y), text)
+    }
+
+    /** texto com contorno escuro (logos/títulos no estilo da ZallEngine) */
+    fun inked(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, outline: Float = 5f) {
+        text.textSize = s(size); text.textAlign = Paint.Align.LEFT
+        text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        text.style = Paint.Style.STROKE; text.strokeWidth = s(outline); text.strokeJoin = Paint.Join.ROUND; text.color = Pal.ink
+        c.drawText(str, s(x), s(y), text)
+        text.style = Paint.Style.FILL; text.color = color
+        c.drawText(str, s(x), s(y), text)
+    }
+
+    fun width(str: String, size: Float): Float { text.textSize = s(size); return text.measureText(str) / u }
+
+    fun bitmap(c: Canvas, b: Bitmap, x: Float, y: Float, w: Float, h: Float, rad: Float = 0f, cover: Boolean = false) {
+        val dst = RectF(s(x), s(y), s(x + w), s(y + h))
+        val src = if (cover) {
+            // recorta para preencher (como object-fit: cover)
+            val sr = w / h; val br = b.width.toFloat() / b.height
+            if (br > sr) { val cw = (b.height * sr).toInt(); Rect((b.width - cw) / 2, 0, (b.width + cw) / 2, b.height) }
+            else { val ch = (b.width / sr).toInt(); Rect(0, (b.height - ch) / 2, b.width, (b.height + ch) / 2) }
+        } else null
+        if (rad > 0) {
+            c.save()
+            c.clipPath(android.graphics.Path().apply { addRoundRect(dst, s(rad), s(rad), android.graphics.Path.Direction.CW) })
+            c.drawBitmap(b, src, dst, bmp); c.restore()
+        } else c.drawBitmap(b, src, dst, bmp)
+    }
+
+    /** encaixa mantendo a proporção dentro da caixa */
+    fun fit(c: Canvas, b: Bitmap, x: Float, y: Float, w: Float, h: Float, alpha: Int = 255) {
+        val k = minOf(w / b.width, h / b.height)
+        val bw = b.width * k; val bh = b.height * k
+        bmp.alpha = alpha
+        c.drawBitmap(b, null, RectF(s(x + (w - bw) / 2), s(y + (h - bh) / 2), s(x + (w + bw) / 2), s(y + (h + bh) / 2)), bmp)
+        bmp.alpha = 255
+    }
+
+    fun initials(t: String) = t.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
+
+    /** capa gerada quando o jogo ainda não tem imagem */
+    fun generatedCover(c: Canvas, g: Game, color: Int, x: Float, y: Float, size: Float) {
+        round(c, x, y, size, size, size * .12f, color)
+        stripes(c, x, y, size, size, size * .12f)
+        txt(c, initials(g.title), x + size / 2, y + size * .62f, size * .32f, Color.WHITE, align = Paint.Align.CENTER)
+    }
+
+    /** marca "ZallOS": Zall roxo, OS branco, com contorno */
+    fun zallMark(c: Canvas, x: Float, y: Float, size: Float) {
+        inked(c, "Zall", x, y, size, Pal.purple, size * .28f)
+        inked(c, "OS", x + width("Zall", size), y, size, Color.WHITE, size * .28f)
+    }
+}

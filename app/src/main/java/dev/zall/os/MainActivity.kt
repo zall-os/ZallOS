@@ -1,0 +1,273 @@
+package dev.zall.os
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Presentation
+import android.content.Context
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.text.InputType
+import android.view.Display
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.EditText
+import android.widget.LinearLayout
+
+/**
+ * Tela de baixo = esta Activity. Tela de cima = Presentation na outra tela do RG DS.
+ * Se só existir uma tela (celular comum, emulador do PC), as duas ficam uma em cima da outra.
+ */
+class MainActivity : Activity() {
+    lateinit var app: App
+    private var top: Presentation? = null
+    private var installReceiver: android.content.BroadcastReceiver? = null
+    private lateinit var topView: TopView
+    private lateinit var bottomView: BottomView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Catalog.load(this)
+        app = App(this)
+        Pal.dark = app.store.dark
+        topView = TopView(this, app)
+        bottomView = BottomView(this, app)
+        app.views += listOf(topView, bottomView)
+        layoutScreens()
+        installReceiver = Installer.register(this) { msg -> app.installed(msg) }
+        if (!hasStorage()) askStorage() else rescan()
+        // procura atualização uma vez por dia
+        if (System.currentTimeMillis() - app.store.lastUpdateCheck > 86_400_000L && online()) app.checkUpdate(manual = false)
+        if (app.mode == App.Mode.BOOT) window.decorView.postDelayed({ app.endBoot() }, 3400)
+    }
+
+    // ---------- jogo de uma tela: emulador na tela de cima, ZallOS fica embaixo ----------
+    /** id da tela de cima, se o aparelho tiver duas telas. Tira o ZallOS de lá para o emulador entrar. */
+    fun topDisplayForGame(): Int? {
+        val p = top ?: return null
+        val id = p.display.displayId
+        p.dismiss(); top = null
+        return id
+    }
+
+    fun restoreTop() { if (top == null) layoutScreens() }
+
+    private var watcher: Thread? = null
+
+    /** enquanto o jogo roda, a tela de baixo não pega o foco: os botões continuam indo para o jogo */
+    fun enterPlay() {
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        val isRa = app.playEmu?.id?.startsWith("ra_") == true
+        watcher = Thread {
+            var misses = 0; var lastAch = 0L
+            while (app.mode == App.Mode.PLAY && !Thread.currentThread().isInterrupted) {
+                runCatching { Thread.sleep(5000) }.onFailure { return@Thread }
+                val g = app.playing ?: break
+                if (System.currentTimeMillis() - lastAch > 60_000) { lastAch = System.currentTimeMillis(); Cheevos.progress(app.store, g, force = true); app.redraw() }
+                // RetroArch com comandos de rede ligados responde; se parar de responder, o jogo foi fechado
+                if (isRa && System.currentTimeMillis() - app.playAt > 20_000) {
+                    misses = if (RaCmd.alive()) 0 else misses + 1
+                    if (misses >= 3 && app.store.raCmdSeen) { runOnUiThread { app.endPlay(quit = false) }; break }
+                    if (misses == 0) app.store.raCmdSeen = true
+                }
+                app.redraw()
+            }
+        }.apply { isDaemon = true; start() }
+        bottomView.invalidate()
+    }
+
+    fun leavePlay() {
+        watcher?.interrupt(); watcher = null
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        restoreTop()
+    }
+
+    // ---------- atalhos do sistema ----------
+    fun online(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+    fun wifiOn(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
+    fun openWifi() {
+        runCatching { startActivity(Intent(Settings.Panel.ACTION_WIFI)) }.onFailure { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+    }
+    fun isDefaultHome(): Boolean {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return packageManager.resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
+    }
+    /** "Usar como tela inicial": o Android pergunta qual app de início usar; escolha ZallOS e "Sempre" */
+    fun openHomeSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+            .onFailure { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        app.say("Escolha ZallOS como app de início")
+    }
+
+    // ---------- telas ----------
+    private fun otherDisplay(): Display? {
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        @Suppress("DEPRECATION")
+        val mine = windowManager.defaultDisplay?.displayId ?: Display.DEFAULT_DISPLAY
+        return dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull { it.displayId != mine }
+            ?: dm.displays.firstOrNull { it.displayId != mine }
+    }
+
+    private fun layoutScreens() {
+        top?.dismiss(); top = null
+        (topView.parent as? android.view.ViewGroup)?.removeView(topView)
+        (bottomView.parent as? android.view.ViewGroup)?.removeView(bottomView)
+        val other = otherDisplay()
+        if (other != null) {
+            val p = Presentation(this, other)
+            p.setContentView(topView)
+            p.setOnKeyListener { _, code, e -> e.action == KeyEvent.ACTION_DOWN && app.key(code) }
+            runCatching { p.show(); top = p }
+        }
+        if (top != null) setContentView(bottomView)
+        else {
+            // uma tela só: cima e baixo empilhados, cada um com metade da altura
+            setContentView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(topView, LinearLayout.LayoutParams(-1, 0, 1f))
+                addView(bottomView, LinearLayout.LayoutParams(-1, 0, 1f))
+            })
+        }
+        immersive()
+    }
+
+    /** "Inverter as telas": abre de novo na outra tela. Usado se o RG DS mostrar a lista em cima. */
+    fun swapScreens() {
+        val other = otherDisplay() ?: run { app.say("Só achei uma tela"); return }
+        app.store.swapScreens = !app.store.swapScreens
+        val opts = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(other.displayId)
+        top?.dismiss(); top = null
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK), opts.toBundle())
+        finish()
+    }
+
+    private fun immersive() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.apply {
+                hide(WindowInsets.Type.systemBars())
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
+
+    override fun onResume() {
+        super.onResume()
+        if (app.mode == App.Mode.PLAY) return   // o jogo segue na tela de cima
+        app.store.finishSession()   // voltou do jogo: soma o tempo jogado
+        if (top == null && otherDisplay() != null) layoutScreens()
+        app.redraw()
+    }
+
+    override fun onDestroy() { top?.dismiss(); installReceiver?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
+
+    // ---------- botões ----------
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount < 8 && app.key(e.keyCode)) return true
+        // o "voltar" do Android na tela inicial não fecha o ZallOS
+        if (e.keyCode == KeyEvent.KEYCODE_BACK) return true
+        return super.dispatchKeyEvent(e)
+    }
+
+    // ---------- armazenamento e busca ----------
+    private fun hasStorage() = Environment.isExternalStorageManager()
+
+    private fun askStorage() {
+        AlertDialog.Builder(this)
+            .setTitle("ZallOS precisa ver seus jogos")
+            .setMessage("Permita o acesso a todos os arquivos para o ZallOS achar as ROMs na pasta Roms e salvar os botões dos emuladores.")
+            .setPositiveButton("Permitir") { _, _ ->
+                runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) }
+                    .onFailure { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                pendingScan = true
+            }
+            .setNegativeButton("Agora não") { _, _ -> rescan() }
+            .show()
+    }
+    private var pendingScan = false
+
+    override fun onRestart() { super.onRestart(); if (pendingScan && hasStorage()) { pendingScan = false; Catalog.load(this); rescan() } }
+
+    fun rescan() {
+        app.scanning = true; app.redraw()
+        val before = app.all().size
+        Thread {
+            val found = runCatching { Scanner.scan(this, app.store.roots(this)) }.getOrDefault(emptyMap())
+            runOnUiThread {
+                app.games = found; app.scanning = false
+                if (app.si >= app.tiles().size) app.si = 0
+                // primeira vez com jogos e emuladores faltando: abre a tela de instalar
+                if (!app.store.emusOffered && Installer.missing(this, app).isNotEmpty()) {
+                    app.store.emusOffered = true; app.mode = App.Mode.EMUS; app.ei = 0
+                    app.say("Aperte START para baixar os emuladores que faltam")
+                }
+                if (app.all().size != before) app.scrapeAll()
+                app.redraw()
+            }
+        }.start()
+    }
+
+    // ---------- contas ----------
+    private fun accountDialog(title: String, msg: String, userHint: String, passHint: String, user0: String, pass0: String, signup: String, save: (String, String) -> Unit) {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val user = EditText(this).apply { hint = userHint; setText(user0); setSingleLine() }
+        val pass = EditText(this).apply { hint = passHint; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(pass0) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0); addView(user); addView(pass) }
+        AlertDialog.Builder(this).setTitle(title).setMessage(msg).setView(box)
+            .setPositiveButton("Entrar") { _, _ -> save(user.text.toString().trim(), pass.text.toString().trim()) }
+            .setNeutralButton("Criar conta") { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signup))) } }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    fun askName() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val name = EditText(this).apply { hint = "seu nome"; setText(app.store.profileName); setSingleLine() }
+        val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(name, LinearLayout.LayoutParams(-1, -2)) }
+        AlertDialog.Builder(this).setTitle("Nome do perfil").setMessage("Aparece na abertura: \"Bem-vindo, …!\"").setView(box)
+            .setPositiveButton("Salvar") { _, _ -> app.store.profileName = name.text.toString().trim().take(20); app.redraw() }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    /** confere a conta antes de salvar e mostra a foto do perfil na barra de baixo */
+    fun askRetroAchievements() {
+        accountDialog("RetroAchievements", "Seu usuário e a chave da Web API (retroachievements.org › Configurações › Keys). A senha não é usada.",
+            "usuário", "chave da Web API", app.store.raUser, app.store.raKey, "https://retroachievements.org/createaccount.php") { u, k ->
+            if (u.isEmpty()) { Cheevos.logout(app.store); app.say("Conta RetroAchievements removida"); return@accountDialog }
+            app.busy = "Entrando no RetroAchievements…"; app.redraw()
+            Thread { val err = Cheevos.login(app.store, u, k)
+                runOnUiThread { app.busy = null; app.say(err ?: "Conectado como ${app.store.raUser} ✓"); app.redraw() } }.start()
+        }
+    }
+
+    fun askScreenScraper() {
+        accountDialog("Conta ScreenScraper", "Opcional. Sem ela as capas vêm do libretro, que não pede login.",
+            "usuário", "senha", app.store.ssUser, app.store.ssPass, "https://www.screenscraper.fr/membreinscription.php") { u, p ->
+            app.busy = "Conferindo a conta…"; app.redraw()
+            Thread { val err = if (u.isEmpty()) null else Scraper.checkAccount(u, p)
+                runOnUiThread {
+                    app.busy = null
+                    if (err == null) { app.store.ssUser = u; app.store.ssPass = p; app.say(if (u.isEmpty()) "Conta removida" else "ScreenScraper conectado ✓") }
+                    else app.say(err)
+                    app.redraw()
+                } }.start()
+        }
+    }
+}

@@ -1,0 +1,46 @@
+{
+  "_leia": "Como o ZallOS abre cada emulador. Para corrigir sem recompilar, copie este arquivo para /sdcard/ZallOS/emulators.json e edite. Marcas {rom} caminho do arquivo, {romUri} content:// da ROM, {pkg} pacote encontrado, {core} core do RetroArch. \"install\" diz de onde o ZallOS baixa o APK oficial. Entradas com \"check\": true ainda precisam ser testadas no RG DS.",
+  "emulators": [
+    {"id":"retroarch","name":"RetroArch","packages":["com.retroarch.aarch64","com.retroarch","com.retroarch.ra32"],
+     "activity":"com.retroarch.browser.retroactivity.RetroActivityFuture",
+     "extras":{"ROM":"{rom}","LIBRETRO":"/data/data/{pkg}/cores/{core}_libretro_android.so"},
+     "flags":["clear_task","clear_top"],"ra":true,
+     "install":{"github":"libretro/RetroArch","url":"https://buildbot.libretro.com/stable/{ver}/android/RetroArch_aarch64.apk"}},
+
+    {"id":"ra_melonds","extends":"retroarch","name":"RetroArch · melonDS DS","core":"melondsds"},
+    {"id":"ra_mgba","extends":"retroarch","name":"RetroArch · mGBA","core":"mgba"},
+    {"id":"ra_gpsp","extends":"retroarch","name":"RetroArch · gpSP","core":"gpsp"},
+    {"id":"ra_gambatte","extends":"retroarch","name":"RetroArch · Gambatte","core":"gambatte"},
+    {"id":"ra_sameboy","extends":"retroarch","name":"RetroArch · SameBoy","core":"sameboy"},
+    {"id":"ra_snes9x","extends":"retroarch","name":"RetroArch · Snes9x","core":"snes9x"},
+    {"id":"ra_snes9x2010","extends":"retroarch","name":"RetroArch · Snes9x 2010","core":"snes9x2010"},
+    {"id":"ra_fceumm","extends":"retroarch","name":"RetroArch · FCEUmm","core":"fceumm"},
+    {"id":"ra_mesen","extends":"retroarch","name":"RetroArch · Mesen","core":"mesen"},
+    {"id":"ra_mupen64","extends":"retroarch","name":"RetroArch · Mupen64Plus-Next","core":"mupen64plus_next_gles3"},
+    {"id":"ra_parallel","extends":"retroarch","name":"RetroArch · ParaLLEl N64","core":"parallel_n64"},
+    {"id":"ra_genesisgx","extends":"retroarch","name":"RetroArch · Genesis Plus GX","core":"genesis_plus_gx"},
+    {"id":"ra_picodrive","extends":"retroarch","name":"RetroArch · PicoDrive","core":"picodrive"},
+    {"id":"ra_pcsxrearmed","extends":"retroarch","name":"RetroArch · PCSX ReARMed","core":"pcsx_rearmed"},
+    {"id":"ra_swanstation","extends":"retroarch","name":"RetroArch · SwanStation","core":"swanstation"},
+    {"id":"ra_ppsspp","extends":"retroarch","name":"RetroArch · PPSSPP","core":"ppsspp"},
+    {"id":"ra_fbneo","extends":"retroarch","name":"RetroArch · FBNeo","core":"fbneo"},
+    {"id":"ra_mame2003","extends":"retroarch","name":"RetroArch · MAME 2003-Plus","core":"mame2003_plus"},
+
+    {"id":"melonds","name":"melonDS","packages":["me.magnum.melonds"],"activity":"me.magnum.melonds.ui.emulator.EmulatorActivity",
+     "extras":{"uri":"{romUri}"},"flags":["clear_task","clear_top"],"ra":true,"check":true},
+    {"id":"ppsspp","name":"PPSSPP","packages":["org.ppsspp.ppssppgold","org.ppsspp.ppsspp"],"activity":"org.ppsspp.ppsspp.PPSSPPActivity",
+     "action":"VIEW","data":"{romUri}","flags":["clear_task","clear_top"],"ra":true,
+     "install":{"github":"hrydgard/ppsspp","url":"https://www.ppsspp.org/files/{ver_}/ppsspp.apk"}},
+
+    {"id":"seedlessds","name":"SeedlessDS","packages":["com.seedlessds.app","com.seedlessds.app.playstore"],"label":"SeedlessDS",
+     "activity":"com.seedlessds.app.emu.EmulatorActivity","action":"VIEW","data":"{romUri}","extras":{"rom_uri":"{romUri}"},"ra":true,
+     "install":{"github":"SapphireRhodonite/SeedlessDS","asset":"release\\.apk$"}},
+    {"id":"pocketnative","name":"Pocket Native","packages":[],"label":"Pocket Native","check":true,
+     "install":{"github":"whovian64/pocket-native","asset":"pocket-native\\.apk$"}},
+    {"id":"azahar","name":"Azahar","packages":["org.azahar_emu.azahar","io.github.lime3ds.android"],"label":"Azahar",
+     "activity":"org.citra.citra_emu.activities.EmulationActivity","action":"VIEW","data":"{romUri}",
+     "install":{"github":"azahar-emu/azahar","asset":"android-vanilla-.*\\.apk$"}},
+
+    {"id":"android","name":"App instalado"}
+  ]
+}

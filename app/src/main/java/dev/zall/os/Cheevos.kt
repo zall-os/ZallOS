@@ -1,0 +1,152 @@
+package dev.zall.os
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+/**
+ * RetroAchievements: conta do usuário (nome + chave da Web API, em retroachievements.org › Configurações › Keys),
+ * foto do perfil e as conquistas do jogo. O jogo é identificado pelo hash da ROM, do mesmo jeito que os emuladores fazem.
+ */
+object Cheevos {
+    /** ids de console do RetroAchievements */
+    private val CONSOLE = mapOf("md" to 1, "n64" to 2, "snes" to 3, "gb" to 4, "gba" to 5, "gbc" to 6, "nes" to 7, "nds" to 18, "arc" to 27)
+
+    data class Ach(val title: String, val desc: String, val points: Int, val badge: String, val earned: Boolean, val hardcore: Boolean)
+    data class Progress(val gameId: Int, val title: String, val list: List<Ach>) {
+        val got get() = list.count { it.earned }
+        val points get() = list.filter { it.earned }.sumOf { it.points }
+        val total get() = list.sumOf { it.points }
+    }
+
+    private val dir get() = File(Catalog.userDir(), "ra")
+    private val progressCache = HashMap<String, Pair<Long, Progress?>>()
+
+    fun connected(store: Store) = store.raUser.isNotEmpty() && store.raKey.isNotEmpty()
+    fun supports(g: Game) = g.pkg == null && g.sys in CONSOLE
+
+    /** Confere a conta e guarda a foto do perfil. null = ok, senão a mensagem de erro. */
+    fun login(store: Store, user: String, key: String): String? = runCatching {
+        val o = JSONObject(get("API_GetUserProfile.php?u=${enc(user)}&y=${enc(key)}"))
+        val pic = o.optString("UserPic").ifEmpty { return "Usuário ou chave inválidos" }
+        store.raUser = o.optString("User", user); store.raKey = key
+        download("https://media.retroachievements.org$pic", avatarFile())
+        null
+    }.getOrElse { "Não consegui entrar: ${it.message}" }
+
+    fun logout(store: Store) { store.raUser = ""; store.raKey = ""; avatarFile().delete(); progressCache.clear() }
+
+    fun avatarFile() = File(dir, "avatar.png")
+    fun avatar(): Bitmap? = avatarFile().takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+
+    /** Conquistas do jogo para o usuário. Guarda por 60 s (ou até forçar). Roda fora da thread da tela. */
+    fun progress(store: Store, g: Game, force: Boolean = false): Progress? {
+        if (!connected(store) || !supports(g)) return null
+        progressCache[g.key]?.let { (t, p) -> if (!force && System.currentTimeMillis() - t < 60_000) return p }
+        val p = runCatching {
+            val id = gameId(store, g) ?: return@runCatching null
+            val o = JSONObject(get("API_GetGameInfoAndUserProgress.php?g=$id&u=${enc(store.raUser)}&y=${enc(store.raKey)}"))
+            val a = o.optJSONObject("Achievements") ?: JSONObject()
+            val list = a.keys().asSequence().map { a.getJSONObject(it) }.sortedBy { it.optInt("DisplayOrder") }.map {
+                Ach(it.optString("Title"), it.optString("Description"), it.optInt("Points"), it.optString("BadgeName"),
+                    it.has("DateEarned") || it.has("DateEarnedHardcore"), it.has("DateEarnedHardcore"))
+            }.toList()
+            Progress(id, o.optString("Title"), list)
+        }.getOrNull()
+        progressCache[g.key] = System.currentTimeMillis() to p
+        return p
+    }
+
+    fun cached(g: Game): Progress? = progressCache[g.key]?.second
+
+    fun badge(name: String, earned: Boolean): Bitmap? {
+        val f = File(dir, "badges/$name${if (earned) "" else "_lock"}.png")
+        if (!f.exists()) runCatching { download("https://media.retroachievements.org/Badge/$name${if (earned) "" else "_lock"}.png", f) }
+        return f.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+    }
+
+    /** hash da ROM → id do jogo, usando a lista de hashes do console (baixada uma vez por semana) */
+    private fun gameId(store: Store, g: Game): Int? {
+        val cid = CONSOLE[g.sys] ?: return null
+        val hash = hash(g) ?: return null
+        val f = File(dir, "hashes-$cid.json")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7 * 86_400_000L) {
+            val arr = JSONArray(get("API_GetGameList.php?i=$cid&h=1&f=1&y=${enc(store.raKey)}"))
+            val map = JSONObject()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i); val hs = o.optJSONArray("Hashes") ?: continue
+                for (j in 0 until hs.length()) map.put(hs.getString(j).lowercase(), o.getInt("ID"))
+            }
+            f.parentFile?.mkdirs(); f.writeText(map.toString())
+        }
+        return JSONObject(f.readText()).optInt(hash, 0).takeIf { it > 0 }
+    }
+
+    // ---------- hash da ROM (regras do rcheevos) ----------
+    fun hash(g: Game): String? = runCatching {
+        if (g.sys == "arc") return md5(File(g.path).nameWithoutExtension.toByteArray())
+        val bytes = readRom(File(g.path)) ?: return null
+        when (g.sys) {
+            "nes" -> md5(if (bytes.size > 16 && bytes[0] == 'N'.code.toByte() && bytes[1] == 'E'.code.toByte() && bytes[3] == 0x1A.toByte()) bytes.copyOfRange(16, bytes.size) else bytes)
+            "snes" -> md5(if (bytes.size % 8192 == 512) bytes.copyOfRange(512, bytes.size) else bytes)
+            "n64" -> md5(n64BigEndian(bytes))
+            "nds" -> ndsHash(bytes)
+            else -> md5(bytes)
+        }
+    }.getOrNull()
+
+    private fun readRom(f: File): ByteArray? {
+        if (f.length() > 96L * 1024 * 1024) return null
+        if (f.extension.equals("zip", true)) {
+            ZipInputStream(f.inputStream()).use { z ->
+                while (true) { val e = z.nextEntry ?: return null; if (!e.isDirectory) return z.readBytes() }
+            }
+        }
+        if (f.extension.equals("7z", true)) return null
+        return f.readBytes()
+    }
+
+    private fun n64BigEndian(b: ByteArray): ByteArray = when (b[0].toInt() and 0xFF) {
+        0x37 -> ByteArray(b.size) { i -> b[i xor 1] }                 // .v64: troca bytes de 2 em 2
+        0x40 -> ByteArray(b.size) { i -> b[(i and 3.inv()) + 3 - (i and 3)] } // .n64: inverte de 4 em 4
+        else -> b
+    }
+
+    private fun ndsHash(b: ByteArray): String? {
+        fun u32(o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8) or ((b[o + 2].toInt() and 0xFF) shl 16) or ((b[o + 3].toInt() and 0xFF) shl 24)
+        val arm9 = u32(0x20); val arm9n = u32(0x2C); val arm7 = u32(0x30); val arm7n = u32(0x3C); val icon = u32(0x68)
+        if (arm9n + arm7n > 16 * 1024 * 1024 || arm9 + arm9n > b.size || arm7 + arm7n > b.size) return null
+        val md = MessageDigest.getInstance("MD5")
+        md.update(b, 0, 0x160); md.update(b, arm9, arm9n); md.update(b, arm7, arm7n)
+        if (icon > 0 && icon + 0xA00 <= b.size) md.update(b, icon, 0xA00) else md.update(ByteArray(0xA00))
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun md5(b: ByteArray) = MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
+
+    // ---------- rede ----------
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 15_000; readTimeout = 30_000; setRequestProperty("User-Agent", "ZallOS/" + BuildConfig.VERSION_NAME)
+    }
+    private fun get(api: String): String {
+        val c = open("https://retroachievements.org/API/$api")
+        try {
+            if (c.responseCode != 200) throw IllegalStateException("RetroAchievements respondeu ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
+    }
+    private fun download(url: String, out: File) {
+        out.parentFile?.mkdirs()
+        val c = open(url)
+        try { if (c.responseCode == 200) c.inputStream.use { i: InputStream -> out.outputStream().use { i.copyTo(it) } } } finally { c.disconnect() }
+    }
+}

@@ -1,0 +1,71 @@
+package dev.zall.os
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+
+/** Abre o jogo no emulador escolhido para o sistema. Devolve uma mensagem de erro ou null. */
+object Launcher {
+
+    fun emuFor(store: Store, sys: Sys): Emu? =
+        (store.emuFor(sys.id)?.let { Catalog.emus[it] }) ?: sys.emus.firstNotNullOfOrNull { Catalog.emus[it] }
+
+    fun installed(ctx: Context, pkg: String) = runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+
+    /** Pacote do emulador: o primeiro instalado da lista, ou um app cujo nome contenha "label". */
+    fun resolvePackage(ctx: Context, e: Emu, store: Store): String? {
+        store.pkg(e.id)?.takeIf { installed(ctx, it) }?.let { return it }
+        e.packages.firstOrNull { installed(ctx, it) }?.let { return it }
+        val label = e.label ?: return null
+        val pm = ctx.packageManager
+        return pm.getInstalledApplications(0).firstOrNull {
+            pm.getApplicationLabel(it).toString().contains(label, ignoreCase = true) && pm.getLaunchIntentForPackage(it.packageName) != null
+        }?.packageName
+    }
+
+    fun launch(ctx: Context, g: Game, store: Store, displayId: Int? = null): String? {
+        if (g.pkg != null) {
+            val i = ctx.packageManager.getLaunchIntentForPackage(g.pkg) ?: return "Não achei o app ${g.title}"
+            start(ctx, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), displayId); store.markLaunch(g.key); return null
+        }
+        val sys = Catalog.sys(g.sys) ?: return "Sistema desconhecido"
+        val e = emuFor(store, sys) ?: return "Nenhum emulador configurado para ${sys.name}"
+        val pkg = resolvePackage(ctx, e, store) ?: return "Instale o ${e.name} em Opções › Instalar emuladores"
+        val romUri = RomProvider.uri(g.path)
+        fun fill(t: String) = t.replace("{rom}", g.path).replace("{romUri}", romUri.toString())
+            .replace("{pkg}", pkg).replace("{core}", e.core.orEmpty())
+
+        val i: Intent
+        if (e.activity == null && e.action == null && e.data == null) {
+            // só abre o app (ex.: Pocket Native, que tem a própria lista de jogos)
+            i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return "Não consegui abrir o ${e.name}"
+        } else {
+            i = Intent()
+            e.action?.let { i.action = if (it == "VIEW") Intent.ACTION_VIEW else it }
+            if (e.activity != null) i.setClassName(pkg, e.activity) else i.setPackage(pkg)
+            e.data?.let { i.setDataAndType(Uri.parse(fill(it)), "application/octet-stream") }
+            e.extras.forEach { (k, v) -> i.putExtra(k, fill(v)) }
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if ("clear_task" in e.flags) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if ("clear_top" in e.flags) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        ctx.grantUriPermission(pkg, romUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+        return try {
+            start(ctx, i, displayId); store.markLaunch(g.key); null
+        } catch (x: ActivityNotFoundException) {
+            "O ${e.name} não aceitou o jogo (${x.message}). Ajuste em /sdcard/ZallOS/emulators.json"
+        } catch (x: SecurityException) {
+            "O ${e.name} recusou o pedido: ${x.message}"
+        }
+    }
+
+
+    /** abre na tela pedida (jogo de uma tela vai para a de cima) */
+    private fun start(ctx: Context, i: Intent, displayId: Int?) {
+        if (displayId == null) { ctx.startActivity(i); return }
+        i.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        ctx.startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
+    }
+}

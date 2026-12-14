@@ -1,0 +1,284 @@
+package dev.zall.os
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Tela de baixo (toque + botões): grade de sistemas, lista de jogos, opções. */
+class BottomView(ctx: Context, private val app: App) : View(ctx) {
+    private val ui = Ui()
+    private val hits = mutableListOf<Pair<RectF, () -> Unit>>()
+    private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val H get() = height / ui.u
+    private var avatarUser = ""; private var avatarBmp: android.graphics.Bitmap? = null
+    private val avatar: android.graphics.Bitmap? get() {
+        if (!Cheevos.connected(app.store)) return null
+        if (avatarUser != app.store.raUser || avatarBmp == null) { avatarUser = app.store.raUser; avatarBmp = Cheevos.avatar() }
+        return avatarBmp
+    }
+
+    private fun hit(x: Float, y: Float, w: Float, h: Float, f: () -> Unit) { hits += ui.rect(x, y, w, h) to f }
+
+    override fun onDraw(c: Canvas) {
+        ui.u = width / 640f
+        hits.clear()
+        if (app.mode == App.Mode.BOOT) {
+            Anim.bootBottom(ui, c, context, width, height, System.currentTimeMillis() - app.bootAt)
+            hit(0f, 0f, 640f, H) { app.endBoot() }
+            postInvalidateDelayed(16); return
+        }
+        ui.background(c, width, height)
+        when (app.mode) {
+            App.Mode.HOME -> home(c)
+            App.Mode.LIST -> list(c)
+            App.Mode.OPTIONS -> options(c)
+            App.Mode.SETUP -> {
+                val st = app.steps[app.step]
+                header(c, st.title, "${app.step + 1}/${app.steps.size}", st.color, st.art)
+                rows(c, app.setupItems(), app.oi, draw = { o, x, y, _ ->
+                    ui.txt(c, o.label, x + 16f, y + 36f, 15f, Pal.text, maxW = 300f)
+                    ui.txt(c, o.value, x + 592f, y + 36f, 13f, if (o.value.startsWith("✓")) 0xFF21A35E.toInt() else Pal.muted, maxW = 280f, align = Paint.Align.RIGHT)
+                }, tap = app::tapOption)
+            }
+            App.Mode.PLAY -> play(c)
+            App.Mode.LAUNCH -> launching(c)
+            App.Mode.BOOT -> {}
+            App.Mode.MEDIA -> media(c)
+            App.Mode.EMUS -> emus(c)
+        }
+        statusBar(c)
+        hints(c)
+    }
+
+    private fun statusBar(c: Canvas) {
+        ui.round(c, 0f, 0f, 640f, 30f, 0f, Pal.bar)
+        ui.zallMark(c, 14f, 22f, 17f)
+        ui.txt(c, clock.format(Date()), 626f, 21f, 14f, Pal.text, align = Paint.Align.RIGHT)
+        // foto do perfil do RetroAchievements ao lado da hora
+        avatar?.let {
+            val x = 626f - ui.width(clock.format(Date()), 14f) - 30f
+            ui.bitmap(c, it, x, 4f, 22f, 22f, 11f)
+            ui.border(c, x, 4f, 22f, 22f, 11f, 0xFF21B573.toInt(), 2f)
+        }
+    }
+
+    private fun hints(c: Canvas) {
+        val y = H - 46f
+        ui.round(c, 0f, y, 640f, 46f, 0f, Pal.bar)
+        val msg = app.busy ?: app.toast
+        if (msg != null) { ui.txt(c, msg, 16f, y + 29f, 14f, Pal.text, maxW = 600f); return }
+        val list = when (app.mode) {
+            App.Mode.HOME -> listOf("A" to "Abrir")
+            App.Mode.LIST -> listOf("A" to "Jogar", "Y" to "Favorito", "START" to "Imagens")
+            App.Mode.MEDIA -> listOf("A" to "Usar", "B" to "Voltar", "L/R" to "Aba")
+            App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> emptyList()
+            App.Mode.OPTIONS -> listOf("A" to "Selecionar", "B" to "Voltar")
+            App.Mode.SETUP -> listOf("A" to "Selecionar", "B" to "Voltar")
+            App.Mode.EMUS -> listOf("A" to "Instalar", "START" to "Instalar os que faltam", "B" to "Voltar")
+        }
+        var x = 14f
+        for ((k, label) in list) {
+            val col = when (k) { "A" -> 0xFFE04848.toInt(); "B" -> 0xFFF2B316.toInt(); "Y" -> 0xFF21B573.toInt(); else -> 0xFF6B7585.toInt() }
+            val kw = maxOf(22f, ui.width(k, 10f) + 10f)
+            ui.round(c, x, y + 12f, kw, 22f, 11f, col)
+            ui.txt(c, k, x + kw / 2, y + 27f, 10f, Color.WHITE, align = Paint.Align.CENTER)
+            ui.txt(c, label, x + kw + 5f, y + 28f, 13f, Pal.muted)
+            x += kw + 5f + ui.width(label, 13f) + 16f
+        }
+    }
+
+    private fun home(c: Canvas) {
+        val tiles = app.tiles()
+        val cols = 6; val gap = 10f; val top = 44f
+        val rows = maxOf(3, (tiles.size + cols - 1) / cols)
+        val tw = (640f - 28f - gap * (cols - 1)) / cols
+        val th = minOf(118f, (H - 30f - 46f - 28f - gap * (rows - 1)) / rows)
+        tiles.forEachIndexed { i, t ->
+            val x = 14f + (i % cols) * (tw + gap); val y = top + (i / cols) * (th + gap)
+            val sel = i == app.si
+            ui.card(c, x, y, tw, th, 18f)
+            val ic = 64f; val ix = x + (tw - ic) / 2; val iy = y + (th - ic) / 2 - 10f
+            ui.round(c, ix, iy, ic, ic, 18f, t.color)
+            Art.system(context, t.id)?.let { ui.fit(c, it, ix + 3f, iy + 3f, ic - 6f, ic - 6f) }
+                ?: ui.txt(c, t.short, ix + ic / 2, iy + ic * .62f, 18f, Color.WHITE, align = Paint.Align.CENTER)
+            ui.txt(c, if (t.id == "md") "Mega Drive" else t.short.takeIf { t.id !in setOf("rec", "fav", "opt", "and", "arc") } ?: t.name.removePrefix("Jogos "),
+                x + tw / 2, y + th - 12f, 12f, Pal.text, maxW = tw - 8f, align = Paint.Align.CENTER)
+            if (sel) ui.border(c, x, y, tw, th, 18f, Pal.accent)
+            hit(x, y, tw, th) { app.tapTile(i) }
+        }
+        if (app.scanning) ui.txt(c, "Procurando jogos…", 320f, H - 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
+    }
+
+    private fun header(c: Canvas, title: String, right: String = "", color: Int? = null, icon: String? = null) {
+        ui.card(c, 16f, 37f, 38f, 38f, 12f); ui.txt(c, "‹", 35f, 63f, 22f, Pal.text, align = Paint.Align.CENTER)
+        hit(16f, 37f, 38f, 38f) { app.back(); app.redraw() }
+        var x = 66f
+        if (color != null) {
+            ui.round(c, x, 38f, 36f, 36f, 10f, color)
+            icon?.let { id -> Art.system(context, id)?.let { ui.fit(c, it, x + 2f, 40f, 32f, 32f) } }
+            x += 46f
+        }
+        ui.txt(c, title, x, 63f, 19f, Pal.text, maxW = 380f)
+        ui.txt(c, right, 624f, 62f, 13f, Pal.muted, align = Paint.Align.RIGHT)
+    }
+
+    /** lista rolável com o item selecionado sempre visível */
+    private fun <T> rows(c: Canvas, items: List<T>, sel: Int, rowH: Float = 58f, draw: (T, Float, Float, Boolean) -> Unit, tap: (Int) -> Unit) {
+        val top = 86f; val step = rowH + 8f
+        val visible = ((H - 46f - top) / step).toInt().coerceAtLeast(1)
+        val first = (sel - visible / 2).coerceIn(0, maxOf(0, items.size - visible))
+        c.save(); c.clipRect(0f, ui.s(top - 4f), width.toFloat(), ui.s(H - 46f))
+        for (i in first until minOf(items.size, first + visible + 1)) {
+            val y = top + (i - first) * step
+            val on = i == sel
+            val x = if (on) 20f else 16f
+            ui.card(c, x, y, 608f, rowH, 16f)
+            draw(items[i], x, y, on)
+            if (on) ui.border(c, x, y, 608f, rowH, 16f, Pal.accent)
+            hit(x, y, 608f, rowH) { tap(i) }
+        }
+        c.restore()
+    }
+
+    private fun list(c: Canvas) {
+        val t = app.tile() ?: return
+        val games = app.list(t.id)
+        header(c, t.name, if (games.isEmpty()) "" else "${app.gi + 1}/${games.size}", t.color, t.id)
+        if (games.isEmpty()) { ui.txt(c, if (t.id == "fav") "Aperte Y num jogo para favoritar" else "Nada aqui ainda", 320f, 200f, 16f, Pal.muted, align = Paint.Align.CENTER); return }
+        rows(c, games, app.gi, draw = { g, x, y, _ ->
+            val s = Catalog.sys(g.sys)
+            val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 96)
+            if (cover != null) ui.bitmap(c, cover, x + 12f, y + 10f, 38f, 38f, 10f, cover = true)
+            else ui.generatedCover(c, g, s?.color ?: Pal.accent, x + 12f, y + 10f, 38f)
+            ui.txt(c, g.title, x + 62f, y + 36f, 15f, Pal.text, maxW = 480f)
+            if (app.store.isFav(g.key)) ui.txt(c, "★", x + 590f, y + 37f, 18f, 0xFFFFB800.toInt(), align = Paint.Align.RIGHT)
+        }, tap = app::tapGame)
+    }
+
+    private fun options(c: Canvas) {
+        header(c, "Opções", "", 0xFF6B7585.toInt(), "opt")
+        rows(c, app.options(), app.oi, draw = { o, x, y, _ ->
+            ui.txt(c, o.label, x + 16f, y + 36f, 15f, Pal.text, maxW = 300f)
+            ui.txt(c, o.value, x + 592f, y + 36f, 13f, if (o.value.startsWith("✓")) 0xFF21A35E.toInt() else Pal.muted, maxW = 280f, align = Paint.Align.RIGHT)
+        }, tap = app::tapOption)
+    }
+
+    private fun emus(c: Canvas) {
+        header(c, "Instalar emuladores", "fontes oficiais", 0xFF6B7585.toInt(), "opt")
+        rows(c, app.emuRows(), app.ei, draw = { r, x, y, _ ->
+            ui.txt(c, r.emu.name, x + 16f, y + 26f, 15f, Pal.text, maxW = 330f)
+            ui.txt(c, r.systems + " · " + r.emu.install!!.github, x + 16f, y + 46f, 11f, Pal.muted, maxW = 400f, bold = false)
+            val ok = r.pkg != null
+            ui.txt(c, if (ok) "✓ instalado" else "Baixar ›", x + 592f, y + 36f, 13f, if (ok) 0xFF21A35E.toInt() else Pal.accent, align = Paint.Align.RIGHT)
+        }, tap = app::tapEmu)
+    }
+
+    /** durante o jogo na tela de cima: tempo, salvar/carregar estado (RetroArch) e conquistas */
+    private fun play(c: Canvas) {
+        val g = app.playing ?: return
+        val isRa = app.playEmu?.id?.startsWith("ra_") == true
+        val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 160)
+        if (cover != null) ui.bitmap(c, cover, 16f, 40f, 56f, 56f, 10f, cover = true) else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, 16f, 40f, 56f)
+        ui.txt(c, g.title, 84f, 62f, 17f, Pal.text, maxW = 380f)
+        val min = (System.currentTimeMillis() - app.playAt) / 60_000
+        ui.txt(c, "jogando há ${min} min · ${app.playEmu?.name ?: "app"}", 84f, 84f, 12f, Pal.muted, bold = false)
+        // botões grandes para o dedo
+        val btns = mutableListOf<Triple<String, Int, () -> Unit>>()
+        if (isRa) {
+            btns += Triple("Salvar", 0xFF21B573.toInt()) { app.raCommand("SAVE_STATE", "Estado salvo") }
+            btns += Triple("Carregar", 0xFF2F8CFF.toInt()) { app.raCommand("LOAD_STATE", "Estado carregado") }
+            btns += Triple("Slot −", 0xFF6B7585.toInt()) { app.raCommand("STATE_SLOT_MINUS", "Slot anterior") }
+            btns += Triple("Slot +", 0xFF6B7585.toInt()) { app.raCommand("STATE_SLOT_PLUS", "Próximo slot") }
+            btns += Triple("Menu", 0xFF7B5CFF.toInt()) { app.raCommand("MENU_TOGGLE", "Menu do RetroArch") }
+        }
+        btns += Triple(if (isRa) "Fechar jogo" else "Voltar ao ZallOS", 0xFFE04848.toInt()) { app.endPlay(quit = true) }
+        val bw = (608f - (btns.size - 1) * 8f) / btns.size
+        btns.forEachIndexed { i, (label, col, f) ->
+            val x = 16f + i * (bw + 8f)
+            ui.card(c, x, 106f, bw, 44f, 14f, col)
+            ui.txt(c, label, x + bw / 2, 134f, 14f, Color.WHITE, maxW = bw - 8f, align = Paint.Align.CENTER)
+            hit(x, 106f, bw, 44f, f)
+        }
+        // conquistas
+        val y0 = 164f
+        val p = Cheevos.cached(g)
+        when {
+            !Cheevos.connected(app.store) -> ui.txt(c, "Conecte o RetroAchievements em Opções para ver as conquistas aqui.", 320f, y0 + 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
+            !Cheevos.supports(g) -> ui.txt(c, "Este sistema não tem conquistas pelo ZallOS.", 320f, y0 + 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
+            p == null -> ui.txt(c, "Procurando conquistas deste jogo…", 320f, y0 + 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
+            p.list.isEmpty() -> ui.txt(c, "Este jogo não tem conquistas no RetroAchievements.", 320f, y0 + 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
+            else -> {
+                ui.txt(c, "🏆 ${p.got}/${p.list.size} conquistas · ${p.points}/${p.total} pts", 16f, y0 + 14f, 14f, Pal.text)
+                ui.round(c, 16f, y0 + 22f, 608f, 8f, 4f, Pal.track)
+                ui.round(c, 16f, y0 + 22f, 608f * p.got / p.list.size, 8f, 4f, 0xFFFFB800.toInt())
+                val per = ((H - 46f - (y0 + 40f)) / 52f).toInt().coerceAtLeast(1)
+                val pages = (p.list.size + per - 1) / per
+                app.achPage = app.achPage.coerceIn(0, pages - 1)
+                p.list.drop(app.achPage * per).take(per).forEachIndexed { i, a ->
+                    val y = y0 + 40f + i * 52f
+                    ui.card(c, 16f, y, 560f, 46f, 12f)
+                    Cheevos.badge(a.badge, a.earned)?.let { ui.bitmap(c, it, 22f, y + 5f, 36f, 36f, 6f) }
+                    ui.txt(c, a.title, 66f, y + 20f, 13f, if (a.earned) Pal.text else Pal.muted, maxW = 420f)
+                    ui.txt(c, a.desc, 66f, y + 37f, 11f, Pal.muted, maxW = 430f, bold = false)
+                    ui.txt(c, "${a.points}", 566f, y + 28f, 13f, if (a.earned) 0xFFFFB800.toInt() else Pal.muted, align = Paint.Align.RIGHT)
+                }
+                if (pages > 1) {
+                    ui.card(c, 584f, y0 + 40f, 40f, 40f, 12f); ui.txt(c, "▲", 604f, y0 + 66f, 14f, Pal.text, align = Paint.Align.CENTER)
+                    hit(584f, y0 + 40f, 40f, 40f) { app.achPage--; app.redraw() }
+                    ui.card(c, 584f, y0 + 88f, 40f, 40f, 12f); ui.txt(c, "▼", 604f, y0 + 114f, 14f, Pal.text, align = Paint.Align.CENTER)
+                    hit(584f, y0 + 88f, 40f, 40f) { app.achPage++; app.redraw() }
+                    ui.txt(c, "${app.achPage + 1}/$pages", 604f, y0 + 150f, 11f, Pal.muted, align = Paint.Align.CENTER)
+                }
+            }
+        }
+    }
+
+    private fun launching(c: Canvas) {
+        val g = app.launching ?: return
+        val e = app.playEmu
+        ui.txt(c, if (g.pkg != null) "Abrindo ${g.title}…" else "Iniciando ${e?.name ?: "emulador"}…", 320f, 190f, 20f, Pal.text, maxW = 600f, align = Paint.Align.CENTER)
+        val p = ((System.currentTimeMillis() - app.launchAt) / 2500f).coerceIn(0f, 1f)
+        ui.round(c, 170f, 210f, 300f, 12f, 6f, Pal.track)
+        ui.round(c, 170f, 210f, 300f * p, 12f, 6f, Catalog.sys(g.sys)?.color ?: Pal.accent)
+        val where = if (app.dualScreen(g)) "O jogo usa as duas telas." else "O jogo abre na tela de cima. Aqui embaixo ficam salvar estado e conquistas."
+        ui.txt(c, where, 320f, 260f, 13f, Pal.muted, maxW = 600f, align = Paint.Align.CENTER, bold = false)
+        postInvalidateDelayed(33)
+    }
+
+    private fun media(c: Canvas) {
+        val g = app.game() ?: return
+        ui.card(c, 16f, 37f, 38f, 38f, 12f); ui.txt(c, "‹", 35f, 63f, 22f, Pal.text, align = Paint.Align.CENTER)
+        hit(16f, 37f, 38f, 38f) { app.back(); app.redraw() }
+        val tabs = listOf("Capa", "Fundo", "Logo")
+        ui.round(c, 66f, 38f, 246f, 36f, 14f, Pal.track)
+        tabs.forEachIndexed { i, t ->
+            val x = 70f + i * 80f
+            if (i == app.mediaTab) ui.card(c, x, 42f, 78f, 28f, 10f)
+            ui.txt(c, t, x + 39f, 61f, 14f, if (i == app.mediaTab) Pal.text else Pal.muted, align = Paint.Align.CENTER)
+            hit(x, 42f, 78f, 28f) { app.tapTab(i) }
+        }
+        ui.txt(c, "ScreenScraper", 624f, 62f, 13f, Pal.muted, align = Paint.Align.RIGHT)
+        val list = app.mediaList()
+        if (list.isEmpty()) { ui.txt(c, if (app.busy != null) "Buscando imagens…" else "Nenhuma imagem deste tipo", 320f, 200f, 16f, Pal.muted, align = Paint.Align.CENTER); return }
+        rows(c, list, app.mi, rowH = 48f, draw = { m, x, y, _ ->
+            ui.txt(c, "${m.type} · ${m.region.uppercase()}", x + 16f, y + 31f, 15f, Pal.text)
+        }, tap = app::tapMedia)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_UP) {
+            hits.lastOrNull { it.first.contains(e.x, e.y) }?.second?.invoke()
+            app.redraw()
+        }
+        return true
+    }
+}

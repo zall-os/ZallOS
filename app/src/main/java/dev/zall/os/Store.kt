@@ -1,0 +1,118 @@
+package dev.zall.os
+
+import android.content.Context
+import java.io.File
+
+/** Tudo que o ZallOS guarda: favoritos, recentes, tempo jogado, emulador por sistema, botões e preferências. */
+class Store(ctx: Context) {
+    private val p = ctx.getSharedPreferences("zallos", Context.MODE_PRIVATE)
+
+    fun isFav(k: String) = p.getStringSet("favs", emptySet())!!.contains(k)
+    fun toggleFav(k: String) {
+        val s = HashSet(p.getStringSet("favs", emptySet())!!)
+        if (!s.add(k)) s.remove(k)
+        p.edit().putStringSet("favs", s).apply()
+    }
+
+    fun recent(): List<String> = p.getString("recent", "")!!.split('\n').filter { it.isNotEmpty() }
+
+    /** Chamado ao abrir um jogo: entra nos recentes e começa a contar o tempo. */
+    fun markLaunch(k: String) {
+        val now = System.currentTimeMillis()
+        val r = (listOf(k) + recent().filter { it != k }).take(30)
+        p.edit().putString("recent", r.joinToString("\n")).putString("playing", k)
+            .putLong("playStart", now).putLong("last_$k", now).apply()
+    }
+
+    /** Chamado quando o ZallOS volta para a frente: soma o tempo da última sessão. */
+    fun finishSession() {
+        val k = p.getString("playing", null) ?: return
+        val dt = System.currentTimeMillis() - p.getLong("playStart", 0)
+        val e = p.edit().remove("playing")
+        if (dt in 5_000L..12 * 3_600_000L) e.putLong("time_$k", playMs(k) + dt)
+        e.apply()
+    }
+
+    fun playMs(k: String) = p.getLong("time_$k", 0)
+    fun lastPlayed(k: String) = p.getLong("last_$k", 0)
+
+    /** pacote do emulador descoberto ao instalar (ex.: Pocket Native) */
+    fun pkg(emu: String): String? = p.getString("pkg_$emu", null)
+    fun setPackage(emu: String, pkg: String) = p.edit().putString("pkg_$emu", pkg).apply()
+
+    fun emuFor(sys: String): String? = p.getString("emu_$sys", null)
+    fun setEmu(sys: String, id: String) = p.edit().putString("emu_$sys", id).apply()
+
+    /** troca A e B só na navegação do ZallOS */
+    var swapAB: Boolean
+        get() = p.getBoolean("swap_ab", false)
+        set(v) = p.edit().putBoolean("swap_ab", v).apply()
+
+    var bootSplash: Boolean
+        get() = p.getBoolean("boot_splash", true)
+        set(v) = p.edit().putBoolean("boot_splash", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = p.getLong("update_check", 0)
+        set(v) = p.edit().putLong("update_check", v).apply()
+
+    /** o RetroArch já respondeu aos comandos de rede alguma vez (sem isso não dá para saber se o jogo fechou) */
+    var raCmdSeen: Boolean
+        get() = p.getBoolean("ra_cmd_seen", false)
+        set(v) = p.edit().putBoolean("ra_cmd_seen", v).apply()
+
+    /** nome do perfil ("Bem-vindo, Zaluna!") e se a configuração inicial já foi feita */
+    var profileName: String
+        get() = p.getString("profile", "")!!
+        set(v) = p.edit().putString("profile", v).apply()
+    var setupDone: Boolean
+        get() = p.getBoolean("setup_done", false)
+        set(v) = p.edit().putBoolean("setup_done", v).apply()
+
+    var raUser: String
+        get() = p.getString("ra_user", "")!!
+        set(v) = p.edit().putString("ra_user", v).apply()
+    var raKey: String
+        get() = p.getString("ra_key", "")!!
+        set(v) = p.edit().putString("ra_key", v).apply()
+
+    init {
+        // versão 0.1 tinha "Configurar botões": apaga os códigos aprendidos, que podiam estar errados
+        if (p.getBoolean("learned", false) || p.contains("key_RIGHT")) {
+            val e = p.edit(); p.all.keys.filter { it.startsWith("key_") || it == "learned" || it == "xbox" }.forEach { e.remove(it) }; e.apply()
+        }
+    }
+
+    var dark: Boolean
+        get() = p.getBoolean("dark", false)
+        set(v) = p.edit().putBoolean("dark", v).apply()
+
+    /** conta do ScreenScraper do usuário (fica só no aparelho) */
+    var ssUser: String
+        get() = p.getString("ss_user", "")!!
+        set(v) = p.edit().putString("ss_user", v).apply()
+    var ssPass: String
+        get() = p.getString("ss_pass", "")!!
+        set(v) = p.edit().putString("ss_pass", v).apply()
+    /** baixar capas sozinho quando achar jogo novo */
+    var autoScrape: Boolean
+        get() = p.getBoolean("auto_scrape", true)
+        set(v) = p.edit().putBoolean("auto_scrape", v).apply()
+
+    var emusOffered: Boolean
+        get() = p.getBoolean("emus_offered", false)
+        set(v) = p.edit().putBoolean("emus_offered", v).apply()
+
+    var swapScreens: Boolean
+        get() = p.getBoolean("swap", false)
+        set(v) = p.edit().putBoolean("swap", v).apply()
+
+    /** Pastas "Roms" na memória interna e em cada cartão. */
+    fun roots(ctx: Context): List<File> {
+        val custom = p.getString("roots", null)
+        if (!custom.isNullOrBlank()) return custom.split('\n').map(::File)
+        return ctx.getExternalFilesDirs(null).filterNotNull()
+            .map { File(it.absolutePath.substringBefore("/Android/"), "Roms") }
+            .distinctBy { it.absolutePath }
+    }
+}

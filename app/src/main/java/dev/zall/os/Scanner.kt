@@ -1,0 +1,45 @@
+package dev.zall.os
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import java.io.File
+
+/** Procura as ROMs nas pastas de cada sistema e os jogos Android instalados. Roda fora da thread da tela. */
+object Scanner {
+    private val tags = Regex("""\s*[\(\[][^)\]]*[\)\]]""")
+
+    fun cleanTitle(name: String) = name.replace(tags, "").replace('_', ' ').trim().ifEmpty { name }
+
+    fun scan(ctx: Context, roots: List<File>): Map<String, List<Game>> {
+        val out = LinkedHashMap<String, List<Game>>()
+        for (s in Catalog.systems) {
+            if (s.id == "and") continue
+            val found = LinkedHashMap<String, Game>()
+            for (root in roots) for (folder in s.folders) {
+                val dir = File(root, folder)
+                val files = dir.listFiles() ?: continue
+                for (f in files) {
+                    if (!f.isFile || f.name.startsWith(".")) continue
+                    if (f.extension.lowercase() !in s.exts) continue
+                    // .cue/.bin: mostra só o .cue (ou .m3u) para não repetir o jogo
+                    if (s.id == "ps1" && f.extension.equals("bin", true)) continue
+                    found.putIfAbsent(f.absolutePath.lowercase(), Game(cleanTitle(f.nameWithoutExtension), f.absolutePath, s.id))
+                }
+            }
+            if (found.isNotEmpty()) out[s.id] = found.values.sortedBy { it.title.lowercase() }
+        }
+        val android = androidGames(ctx)
+        if (android.isNotEmpty()) out["and"] = android
+        return out
+    }
+
+    /** Apps marcados como jogo pelo próprio Android, tirando os emuladores. */
+    private fun androidGames(ctx: Context): List<Game> {
+        val pm = ctx.packageManager
+        val emuPkgs = Catalog.emus.values.flatMap { it.packages }.toSet()
+        return pm.getInstalledApplications(0)
+            .filter { it.category == ApplicationInfo.CATEGORY_GAME && it.packageName !in emuPkgs && pm.getLaunchIntentForPackage(it.packageName) != null }
+            .map { Game(pm.getApplicationLabel(it).toString(), "", "and", it.packageName) }
+            .sortedBy { it.title.lowercase() }
+    }
+}
