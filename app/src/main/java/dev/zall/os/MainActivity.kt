@@ -36,6 +36,7 @@ class MainActivity : Activity() {
         Catalog.load(this)
         app = App(this)
         Pal.dark = app.store.dark
+        Sfx.enabled = app.store.sounds; Sfx.init()
         topView = TopView(this, app)
         bottomView = BottomView(this, app)
         app.views += listOf(topView, bottomView)
@@ -44,7 +45,10 @@ class MainActivity : Activity() {
         if (!hasStorage()) askStorage() else rescan()
         // procura atualização uma vez por dia
         if (System.currentTimeMillis() - app.store.lastUpdateCheck > 86_400_000L && online()) app.checkUpdate(manual = false)
-        if (app.mode == App.Mode.BOOT) window.decorView.postDelayed({ app.endBoot() }, 3400)
+        if (app.mode == App.Mode.BOOT) {
+            window.decorView.postDelayed({ Sfx.play(Sfx.S.BOOT) }, 650)   // quando o logo quica
+            window.decorView.postDelayed({ app.endBoot() }, 3400)
+        }
     }
 
     // ---------- jogo de uma tela: emulador na tela de cima, ZallOS fica embaixo ----------
@@ -176,7 +180,7 @@ class MainActivity : Activity() {
         app.redraw()
     }
 
-    override fun onDestroy() { top?.dismiss(); installReceiver?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
+    override fun onDestroy() { Sfx.release(); top?.dismiss(); installReceiver?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 
     // ---------- botões ----------
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
@@ -209,6 +213,8 @@ class MainActivity : Activity() {
         app.scanning = true; app.redraw()
         val before = app.all().size
         Thread {
+            // 0.3: os fundos antigos eram imagens de gameplay; apaga uma vez para usar a arte do jogo
+            if (!app.store.flag("bg_v3")) { runCatching { java.io.File(Catalog.userDir(), "media").listFiles()?.forEach { java.io.File(it, "backgrounds").deleteRecursively() } }; app.store.setFlag("bg_v3") }
             val found = runCatching { Scanner.scan(this, app.store.roots(this)) }.getOrDefault(emptyMap())
             runOnUiThread {
                 app.games = found; app.scanning = false

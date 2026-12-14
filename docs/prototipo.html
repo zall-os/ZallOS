@@ -37,7 +37,7 @@ body.dark{background:#0c0e12}
 /* ---------- TOPO ---------- */
 .hero{position:absolute;inset:30px 0 0 0;display:flex;flex-direction:column}
 .banner{height:200px;position:relative;overflow:hidden;color:#fff;display:flex;align-items:flex-end;padding:20px 26px;background:var(--sc)}
-.banner::before,.launch::before,.stripes{content:"";position:absolute;inset:-50%;background:repeating-linear-gradient(45deg,rgba(255,255,255,.10) 0 18px,transparent 18px 36px);animation:slide 6s linear infinite}
+.banner::before,.launch::before,.stripes{content:"";position:absolute;inset:-50%;background:repeating-linear-gradient(45deg,rgba(255,255,255,.10) 0 18px,transparent 18px 36px);animation:slide 40s linear infinite}
 @keyframes slide{to{transform:translate(51px,0)}}
 .banner .big{position:relative;font-size:50px;font-weight:900;line-height:.95;text-shadow:0 3px 0 rgba(0,0,0,.15);max-width:410px}
 .banner .sub{position:relative;font-size:15px;font-weight:800;opacity:.92;margin-top:6px}
@@ -58,6 +58,13 @@ h4{font-size:12px;letter-spacing:1.5px;color:var(--muted);font-weight:900;text-t
   -webkit-mask-image:linear-gradient(100deg,transparent 0%,#000 45%,#000 80%,transparent 100%);mask-image:linear-gradient(100deg,transparent 0%,#000 45%,#000 80%,transparent 100%)}
 .gbg.scan::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 2px,transparent 2px 4px)}
 body.dark .gbg{opacity:.36}
+.gbgw{position:absolute;inset:0;z-index:-1;background:var(--bg);overflow:hidden}
+.gbg2{position:absolute;inset:-60px;opacity:.42;filter:blur(22px) saturate(1.1);animation:fade .4s}
+.gbg2 .cv{width:100%!important;height:100%!important;border-radius:0!important}
+body.dark .gbg2{opacity:.35}
+/* tela de cima sem a barra de hora (fica só na de baixo) */
+#top>.status{display:none}
+#top{isolation:isolate}
 .covsrc{position:absolute;left:24px;bottom:14px;width:220px;text-align:center;font-size:11px;font-weight:800;color:var(--muted)}
 .pop{animation:pop .28s cubic-bezier(.3,1.6,.5,1)}
 @keyframes pop{from{transform:scale(.92);opacity:.4}}
@@ -546,7 +553,8 @@ function achBlock(g){
 function gameTop(g,prev){
   const gs=sysOf(g.sys), e=emuOf(gs), p=Object.assign(pick(g),prev||{});
   let h='';
-  if(p.b>=0) h+=`<div class="gbg scan">${bgInner(g,p.b)}</div>`;
+  /* fundo = arte do jogo (a capa, bem desfocada), cobrindo o quadriculado */
+  h+=`<div class="gbgw"><div class="gbg2">${p.b>=0&&p.b%3==2?bgInner(g,p.b):coverHTML(g,p.c,700)}</div></div>`;
   h+=`<div class="gamehero" style="--sc:${gs.c}">${coverHTML(g,p.c,220,'pop')}
       <div class="covsrc">${ST.cov.done||ST.gset[key(g)]?src().n:'capa gerada (sem download)'}${ST.view==='games'?' · START troca':''}</div>
       <div class="info">${p.l>=0?logoHTML(g,p.l):`<h1>${g.t}</h1>`}<div class="chips"><span class="chip c">${gs.n}</span><span class="chip">${e.n}</span>${ST.favs.has(key(g))?'<span class="chip">★</span>':''}</div>

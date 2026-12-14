@@ -19,7 +19,9 @@ class App(val act: MainActivity) {
     var si = 0; var gi = 0; var oi = 0
     var mediaTab = 0; var mi = 0; var ei = 0
     var toast: String? = null; private var toastAt = 0L
-    var busy: String? = null          // "Baixando capas 3/40…"
+    var busy: String? = null          // mensagem de algo rápido ("Entrando…")
+    var covers: String? = null        // capas baixando em segundo plano ("Capas 3/40")
+    var installing: String? = null    // emulador ou atualização baixando
     var update: Updater.Release? = null
     val views = mutableListOf<View>()
 
@@ -75,14 +77,14 @@ class App(val act: MainActivity) {
             1 -> listOf(Opt("Wi-Fi", if (act.online()) "✓ conectado" else "abrir ›") { act.openWifi() })
             2 -> {
                 val m = Installer.missing(act, this)
-                listOf(Opt("Baixar emuladores", when { busy != null -> "baixando…"; m.isEmpty() && games.isNotEmpty() -> "✓ prontos"; else -> "${Installer.installable().size} disponíveis ›" }) {
+                listOf(Opt("Baixar emuladores", when { installing != null -> "baixando…"; m.isEmpty() && games.isNotEmpty() -> "✓ prontos"; else -> "${Installer.installable().size} disponíveis ›" }) {
                     val todo = Installer.installable().filter { Launcher.resolvePackage(act, it, store) == null && it.id != "azahar" }
                     if (todo.isEmpty()) say("Todos já instalados") else installEmus(todo)
                 }, Opt("Escolher um por um", "›") { mode = Mode.EMUS; ei = 0 })
             }
             3 -> listOf(Opt("Conta RetroAchievements", if (Cheevos.connected(store)) "✓ ${store.raUser}" else "entrar ›") { act.askRetroAchievements() })
             4 -> listOf(
-                Opt("Baixar capas agora", if (busy != null) "baixando…" else "›") { scrapeAll(force = true) },
+                Opt("Baixar capas agora", covers ?: "›") { scrapeAll(force = true) },
                 Opt("Conta ScreenScraper (opcional)", if (store.ssUser.isEmpty()) "›" else "✓ ${store.ssUser}") { act.askScreenScraper() },
             )
             else -> listOf(Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓" else "›") { act.openHomeSettings() })
@@ -92,7 +94,7 @@ class App(val act: MainActivity) {
 
     private fun nextStep() {
         if (step < steps.lastIndex) { step++; oi = 0; return }
-        store.setupDone = true; mode = Mode.HOME; say(welcome())
+        store.setupDone = true; mode = Mode.HOME; Sfx.play(Sfx.S.DONE); say(welcome())
     }
 
     fun options(): List<Opt> {
@@ -104,10 +106,11 @@ class App(val act: MainActivity) {
             Opt("Conta RetroAchievements", if (Cheevos.connected(store)) "✓ ${store.raUser}" else "não conectada ›") { act.askRetroAchievements() },
             Opt("Capas, fundos e logos", if (Scraper.screenScraper(store)) "ScreenScraper" else "libretro (sem login)") { },
             Opt("Conta ScreenScraper", if (store.ssUser.isEmpty()) "opcional ›" else "✓ ${store.ssUser}") { act.askScreenScraper() },
-            Opt("Baixar capas agora", if (busy != null) "baixando…" else "›") { scrapeAll(force = true) },
+            Opt("Baixar capas agora", covers ?: "›") { scrapeAll(force = true) },
             Opt("Baixar capas sozinho", if (store.autoScrape) "‹ Sim ›" else "‹ Não ›", true) { store.autoScrape = !store.autoScrape },
             Opt("Wi-Fi", "›") { act.openWifi() },
             Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓ ZallOS ›" else "›") { act.openHomeSettings() },
+            Opt("Sons", if (store.sounds) "‹ Sim ›" else "‹ Não ›", true) { store.sounds = !store.sounds; Sfx.enabled = store.sounds; Sfx.play(Sfx.S.OK) },
             Opt("Abertura ao ligar", if (store.bootSplash) "‹ Sim ›" else "‹ Não ›", true) { store.bootSplash = !store.bootSplash },
             Opt("Atualização", update?.let { "v${it.version} disponível ›" } ?: "v${BuildConfig.VERSION_NAME} · procurar ›") { update?.let { installUpdate(it) } ?: checkUpdate(manual = true) },
             Opt("Botões no ZallOS", if (store.swapAB) "‹ A embaixo ›" else "‹ A à direita ›", true) { store.swapAB = !store.swapAB },
@@ -147,7 +150,13 @@ class App(val act: MainActivity) {
         if (mode == Mode.BOOT) { endBoot(); return true }
         if (mode == Mode.LAUNCH) return true
         if (mode == Mode.PLAY) return false // o jogo está na outra tela
-        when (role(code) ?: return false) {
+        val r = role(code) ?: return false
+        when (r) {
+            "UP", "DOWN", "LEFT", "RIGHT", "L", "R" -> Sfx.play(Sfx.S.MOVE)
+            "A", "Y", "START" -> if (!(mode == Mode.LIST && r == "A")) Sfx.play(Sfx.S.OK)
+            "B" -> if (mode != Mode.HOME) Sfx.play(Sfx.S.BACK)
+        }
+        when (r) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
             "A" -> confirm(); "B" -> back(); "Y" -> fav(); "START" -> start()
             "L" -> if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0 } else if (mode == Mode.LIST) move(-1, 0)
@@ -223,6 +232,7 @@ class App(val act: MainActivity) {
     // ---------- abrir jogo: cartucho na tela de cima, depois o emulador ----------
     private fun startLaunch(g: Game, e: Emu?) {
         launching = g; launchAt = System.currentTimeMillis(); mode = Mode.LAUNCH; playEmu = e
+        Sfx.play(Sfx.S.LAUNCH)
         act.window.decorView.postDelayed({ doLaunch(g) }, 2500)
     }
 
@@ -231,7 +241,7 @@ class App(val act: MainActivity) {
         launching = null
         val top = if (!dualScreen(g)) act.topDisplayForGame() else null
         val err = Launcher.launch(act, g, store, top)
-        if (err != null) { act.restoreTop(); mode = Mode.LIST; say(err); return }
+        if (err != null) { act.restoreTop(); mode = Mode.LIST; Sfx.play(Sfx.S.ERROR); say(err); return }
         if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; mode = Mode.PLAY; act.enterPlay() }
         else mode = Mode.LIST
         redraw()
@@ -258,31 +268,32 @@ class App(val act: MainActivity) {
 
     /** baixa capas de todos os jogos que ainda não têm (ao achar jogos novos, se ligado) */
     fun scrapeAll(force: Boolean = false) {
-        if (busy != null || (!force && !store.autoScrape)) return
+        if (covers != null || (!force && !store.autoScrape)) return
         if (!act.online()) { if (force) say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
         val list = all()
         Thread {
             Scraper.scrapeMissing(store, list) { d, t, name ->
-                act.runOnUiThread { busy = if (d < t) "Baixando capas $d/$t · $name" else null; if (d >= t) { Art.clear(); if (force && t == 0) say("Todos os jogos já têm capa") }; redraw() }
+                act.runOnUiThread { covers = if (d < t) "Capas $d/$t" else null; if (d >= t) { Art.clear(); if (force && t == 0) say("Todos os jogos já têm capa") }; redraw() }
             }
         }.start()
     }
 
     /** baixa e instala um ou mais emuladores, um de cada vez */
     fun installEmus(list: List<Emu>) {
-        if (busy != null || list.isEmpty()) return
+        if (installing != null || list.isEmpty()) return
         if (!act.online()) { say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
         if (!Installer.canInstall(act)) { say("Permita que o ZallOS instale apps e aperte A de novo"); Installer.askPermission(act); return }
         Thread {
             for (e in list) {
-                val err = Installer.install(act, e, store) { msg -> act.runOnUiThread { busy = msg; redraw() } }
-                act.runOnUiThread { busy = null; err?.let(::say); redraw() }
+                val err = Installer.install(act, e, store) { msg -> act.runOnUiThread { installing = msg; redraw() } }
+                act.runOnUiThread { installing = null; err?.let(::say); redraw() }
                 if (err != null) break
             }
         }.start()
     }
 
     fun installed(msg: String) {
+        Sfx.play(if ("✓" in msg) Sfx.S.DONE else Sfx.S.ERROR)
         say(if (msg.startsWith("RetroArch")) "RetroArch instalado ✓ · abra ele uma vez e baixe os cores em Atualizador online" else msg)
         redraw()
     }
@@ -303,11 +314,11 @@ class App(val act: MainActivity) {
     }
 
     private fun installUpdate(r: Updater.Release) {
-        if (busy != null) return
+        if (installing != null) return
         if (!Installer.canInstall(act)) { say("Permita que o ZallOS instale apps e aperte A de novo"); Installer.askPermission(act); return }
         Thread {
-            val err = Updater.install(act, r) { msg -> act.runOnUiThread { busy = msg; redraw() } }
-            act.runOnUiThread { busy = null; err?.let(::say); redraw() }
+            val err = Updater.install(act, r) { msg -> act.runOnUiThread { installing = msg; redraw() } }
+            act.runOnUiThread { installing = null; err?.let(::say); redraw() }
         }.start()
     }
 

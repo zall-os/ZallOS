@@ -31,7 +31,8 @@ object Scraper {
 
     enum class Kind(val folder: String, val types: List<String>, val libretro: List<String>) {
         COVER("covers", listOf("box-2D", "box-3D", "sstitle"), listOf("Named_Boxarts")),
-        BACKGROUND("backgrounds", listOf("fanart", "ss", "sstitle"), listOf("Named_Snaps", "Named_Titles")),
+        // fundo = arte do jogo: fanart do ScreenScraper; no libretro a capa (fica desfocada), depois tela-título e gameplay
+        BACKGROUND("backgrounds", listOf("fanart", "box-2D", "sstitle", "ss"), listOf("Named_Boxarts", "Named_Titles", "Named_Snaps")),
         LOGO("logos", listOf("wheel", "wheel-hd", "wheel-carbon"), listOf("Named_Logos")),
     }
 
@@ -73,7 +74,11 @@ object Scraper {
         if (medias.length() == 0) libretroMedias(g).forEach { medias.put(it) }
         infoFile(g).apply { parentFile?.mkdirs() }.writeText(medias.toString())
         var any = false
-        for (k in Kind.values()) candidates(g, k).firstOrNull()?.let { runCatching { download(it, file(g, k)); any = true } }
+        for (k in Kind.values()) {
+            // fundo só é baixado se for arte de verdade (fanart); sem isso o ZallOS usa a capa desfocada
+            val m = candidates(g, k).firstOrNull()?.takeIf { k != Kind.BACKGROUND || it.type == "fanart" } ?: continue
+            runCatching { download(m, file(g, k)); any = true }
+        }
         return any
     }
 

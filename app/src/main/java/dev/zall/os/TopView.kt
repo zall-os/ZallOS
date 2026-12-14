@@ -4,15 +4,12 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** Tela de cima (só mostra): banner do sistema ou capa, logo, tempo jogado e conquistas do jogo. */
 class TopView(ctx: Context, private val app: App) : View(ctx) {
     private val ui = Ui()
-    private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
     private var phase = 0f
 
     override fun onDraw(c: Canvas) {
@@ -26,7 +23,14 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             postInvalidateDelayed(16); return
         }
         if (app.mode == App.Mode.LAUNCH) { app.launching?.let { Anim.cart(ui, c, context, it, width, height, now - app.launchAt) }; postInvalidateDelayed(16); return }
-        ui.background(c, width, height)
+        // com jogo selecionado e arte disponível: fundo com a arte do jogo, sem o quadriculado
+        val bg = if (app.mode == App.Mode.LIST || app.mode == App.Mode.MEDIA) app.game()?.takeIf { it.pkg == null }?.let { Art.backdrop(it) } else null
+        if (bg != null) {
+            c.drawColor(Pal.bg)
+            ui.bitmap(c, bg, 0f, 0f, 640f, height / ui.u, cover = true)
+            ui.fill.color = if (Pal.dark) 0xB31B1F27.toInt() else 0xA6EEF1F5.toInt()   // véu para o texto continuar legível
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ui.fill)
+        } else ui.background(c, width, height)
         when (app.mode) {
             App.Mode.SETUP -> app.stepInfo().let { st ->
                 bannerOf(c, st.title, "passo ${app.step + 1} de ${app.steps.size}", st.color, st.art)
@@ -35,15 +39,12 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             }
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> {}
             App.Mode.LIST, App.Mode.MEDIA -> app.game()?.let { game(c, it) } ?: banner(c)
-            App.Mode.EMUS -> bannerOf(c, "Emuladores", "Baixados do GitHub e sites oficiais · botões no layout Nintendo", 0xFF6B7585.toInt(), "opt")
-            App.Mode.OPTIONS -> bannerOf(c, "Opções", "Emuladores · Controles · Capas", 0xFF6B7585.toInt(), "opt")
+            App.Mode.EMUS -> bannerOf(c, "Emuladores", "Baixados do GitHub e dos sites oficiais", 0xFF6B7585.toInt(), "opt")
+            App.Mode.OPTIONS -> bannerOf(c, "Opções", "Emuladores · Contas · Capas · Sons", 0xFF6B7585.toInt(), "opt")
             App.Mode.HOME -> banner(c)
         }
-        ui.round(c, 0f, 0f, 640f, 30f, 0f, Pal.bar)
-        ui.txt(c, when (app.mode) { App.Mode.HOME -> app.welcome(); App.Mode.SETUP -> "Configuração inicial"; else -> app.tile()?.name ?: "" }, 14f, 21f, 14f, Pal.text)
-        ui.txt(c, clock.format(Date()), 626f, 21f, 14f, Pal.text, align = android.graphics.Paint.Align.RIGHT)
         // listras do banner andam devagar (bem leve: 1 quadro a cada 80 ms só na tela inicial)
-        if (app.mode == App.Mode.HOME || app.mode == App.Mode.SETUP) { phase += 1.5f; postInvalidateDelayed(80) }
+        if (app.mode == App.Mode.HOME || app.mode == App.Mode.SETUP) { phase += 0.35f; postInvalidateDelayed(80) } // bem devagar
     }
 
     private fun banner(c: Canvas) {
@@ -63,15 +64,15 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     private fun bannerOf(c: Canvas, title: String, sub: String, color: Int, art: String) {
-        ui.round(c, 0f, 30f, 640f, 200f, 0f, color)
-        ui.stripes(c, 0f, 30f, 640f, 200f, 0f, phase)
+        ui.round(c, 0f, 0f, 640f, 230f, 0f, color)
+        ui.stripes(c, 0f, 0f, 640f, 230f, 0f, phase)
         Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
         ui.txt(c, title, 26f, 190f, 46f, Color.WHITE, maxW = 410f)
         ui.txt(c, sub, 26f, 214f, 15f, 0xEEFFFFFF.toInt(), maxW = 410f)
     }
 
     private fun thumb(c: Canvas, g: Game, x: Float, y: Float, size: Float) {
-        val b = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 160)
+        val b = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, (size * ui.u).toInt().coerceAtLeast(64))
         if (b != null) ui.bitmap(c, b, x, y, size, size, size * .12f, cover = true)
         else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, x, y, size)
     }
@@ -79,7 +80,6 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
     private fun game(c: Canvas, g: Game) {
         val s = Catalog.sys(g.sys)
         // fundo: imagem do jogo bem apagada
-        Art.media(g, Scraper.Kind.BACKGROUND, 640)?.let { ui.fit(c, it, 0f, 30f, 640f, 450f, alpha = 70) }
         thumb(c, g, 24f, 54f, 220f)
         val x = 266f
         val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 400) else null

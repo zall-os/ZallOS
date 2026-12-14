@@ -65,15 +65,20 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         // foto do perfil do RetroAchievements ao lado da hora
         avatar?.let {
             val x = 626f - ui.width(clock.format(Date()), 14f) - 30f
-            ui.bitmap(c, it, x, 4f, 22f, 22f, 11f)
-            ui.border(c, x, 4f, 22f, 22f, 11f, 0xFF21B573.toInt(), 2f)
+            ui.bitmap(c, it, x, 4f, 22f, 22f, 6f)
+            ui.border(c, x, 4f, 22f, 22f, 6f, 0xFF21B573.toInt(), 2f)
         }
     }
 
     private fun hints(c: Canvas) {
         val y = H - 46f
         ui.round(c, 0f, y, 640f, 46f, 0f, Pal.bar)
-        val msg = app.busy ?: app.toast
+        // capas baixando em segundo plano: faixa fina acima da barra, para não confundir com o download dos emuladores
+        app.covers?.let { cv ->
+            ui.round(c, 0f, y - 24f, 640f, 24f, 0f, if (Pal.dark) 0xEE2A3140.toInt() else 0xEEE6ECF5.toInt())
+            ui.txt(c, "🖼  Baixando capas em segundo plano · $cv", 16f, y - 7f, 12f, Pal.muted, bold = false)
+        }
+        val msg = app.busy ?: app.installing ?: app.toast
         if (msg != null) { ui.txt(c, msg, 16f, y + 29f, 14f, Pal.text, maxW = 600f); return }
         val list = when (app.mode) {
             App.Mode.HOME -> listOf("A" to "Abrir")
@@ -276,7 +281,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action == MotionEvent.ACTION_UP) {
-            hits.lastOrNull { it.first.contains(e.x, e.y) }?.second?.invoke()
+            hits.lastOrNull { it.first.contains(e.x, e.y) }?.let { Sfx.play(Sfx.S.MOVE); it.second.invoke() }
             app.redraw()
         }
         return true

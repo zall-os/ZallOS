@@ -20,7 +20,18 @@ object Art {
         runCatching { ctx.assets.open("systems/$id.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
     }
 
-    fun media(g: Game, k: Scraper.Kind, maxPx: Int = 480): Bitmap? = get("${k.name}:${g.key}") { decode(Scraper.file(g, k), maxPx) }
+    /** o tamanho entra na chave: a miniatura da lista não pode ser reaproveitada esticada na capa grande */
+    fun media(g: Game, k: Scraper.Kind, maxPx: Int = 480): Bitmap? = get("${k.name}:${g.key}:$maxPx") { decode(Scraper.file(g, k), maxPx) }
+
+    /**
+     * fundo da tela de cima: a imagem de fundo escolhida, ou a própria capa (arte do jogo),
+     * reduzida a poucos pixels; esticada de volta fica um desfoque suave e leve de desenhar
+     */
+    fun backdrop(g: Game): Bitmap? = get("BLUR:${g.key}") {
+        val src = media(g, Scraper.Kind.BACKGROUND, 320) ?: media(g, Scraper.Kind.COVER, 320) ?: return@get null
+        val w = 28; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
+        Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(src, w * 2, h * 2, true), w, h, true)
+    }
 
     /** ícone do app Android, para jogos Android */
     fun appIcon(ctx: Context, pkg: String): Bitmap? = get("app:$pkg") {
@@ -30,7 +41,12 @@ object Art {
         }.getOrNull()
     }
 
-    fun forget(g: Game, k: Scraper.Kind) { cache.remove("${k.name}:${g.key}"); missing.remove("${k.name}:${g.key}") }
+    fun forget(g: Game, k: Scraper.Kind) {
+        cache.remove("BLUR:${g.key}"); missing.remove("BLUR:${g.key}")
+        val p = "${k.name}:${g.key}:"
+        cache.snapshot().keys.filter { it.startsWith(p) }.forEach { cache.remove(it) }
+        missing.removeAll { it.startsWith(p) }
+    }
 
     private inline fun get(key: String, load: () -> Bitmap?): Bitmap? {
         cache.get(key)?.let { return it }
@@ -44,7 +60,8 @@ object Art {
         if (!f.exists()) return null
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.path, o)
-        var s = 1; while (o.outWidth / (s * 2) >= maxPx) s *= 2
+        // só reduz enquanto continuar maior que o tamanho pedido (nunca fica menor que o que vai aparecer)
+        var s = 1; while (minOf(o.outWidth, o.outHeight) / (s * 2) >= maxPx) s *= 2
         return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
     }
 }

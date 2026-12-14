@@ -48,6 +48,13 @@ class Store(ctx: Context) {
         get() = p.getBoolean("swap_ab", false)
         set(v) = p.edit().putBoolean("swap_ab", v).apply()
 
+    fun flag(k: String) = p.getBoolean("flag_$k", false)
+    fun setFlag(k: String) = p.edit().putBoolean("flag_$k", true).apply()
+
+    var sounds: Boolean
+        get() = p.getBoolean("sounds", true)
+        set(v) = p.edit().putBoolean("sounds", v).apply()
+
     var bootSplash: Boolean
         get() = p.getBoolean("boot_splash", true)
         set(v) = p.edit().putBoolean("boot_splash", v).apply()
