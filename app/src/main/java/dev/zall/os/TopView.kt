@@ -209,6 +209,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         chipX = 0f
         chip("🏆 ${g.achs} · ${g.points} pts", 0xFFFFB800.toInt(), 0xFF3A2A00.toInt())
         if (owns) chip("✓ você tem", 0xFF21A35E.toInt())
+        if (g.homebrew) chip("GRÁTIS", 0xFFFA5C5C.toInt())
         if (vs?.any { it.ptbr } == true) chip("PT‑BR", 0xFF2F8CFF.toInt())
         y = 140f
         ui.card(c, x, y, w, 50f, 14f)
@@ -218,10 +219,11 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         ui.card(c, 22f, 210f, 596f, (height / ui.u) - 226f, 18f)
         val lines = buildList {
             if (owns) add("✓ Você tem este jogo numa versão aceita: as conquistas vão funcionar.")
+            else if (g.homebrew) { add("Jogo grátis (homebrew): o autor distribui de graça."); add("A › Baixar no itch.io, depois \"Já baixei\" traz o arquivo para a sua lista.") }
             else add("Você ainda não tem este jogo (ou tem uma versão que o RetroAchievements não aceita).")
             if (vs?.any { it.ptbr && it.patch != null } == true) add("Tem tradução PT‑BR com patch: em Versões, escolha a PT‑BR e o ZallOS aplica na sua ROM.")
             else if (vs?.any { it.ptbr } == true) add("Tem versão PT‑BR aceita (sem patch no RetroAchievements).")
-            add("O ZallOS não baixa jogos: use os seus próprios arquivos.")
+            if (!g.homebrew) add("O ZallOS não baixa jogos: use os seus próprios arquivos.")
         }
         lines.forEachIndexed { i, l -> ui.txt(c, l, 38f, 244f + i * 30f, 14f, if (i == 0 && owns) 0xFF21A35E.toInt() else Pal.text, maxW = 566f, weight = 700) }
         app.libLoading?.let { ui.txt(c, it, 38f, (height / ui.u) - 34f, 13f, Pal.muted, weight = 700) }

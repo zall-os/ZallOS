@@ -251,10 +251,18 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     private fun libVersions(c: Canvas) {
         val g = app.libGame() ?: return
         header(c, g.title, "versões aceitas", null, null)
-        val vs = app.libVersions()
-        if (vs.isEmpty()) { ui.txt(c, app.libLoading ?: "Nenhuma versão listada", 320f, 200f, 15f, Pal.muted, align = Paint.Align.CENTER); return }
+        val all = app.libRows()
+        if (all.isEmpty()) { ui.txt(c, app.libLoading ?: "Nenhuma versão listada", 320f, 200f, 15f, Pal.muted, align = Paint.Align.CENTER); return }
         val mine = app.owned(app.libSysNow()?.id ?: "")
-        rows(c, vs, app.vi, rowH = 62f, draw = { v, x, y, _ ->
+        rows(c, all, app.vi, rowH = 62f, draw = { r, x, y, _ ->
+            if (r is String) {   // ações do jogo grátis
+                val col = when { r.startsWith("Baixar") -> 0xFFFA5C5C.toInt(); r.startsWith("Já") -> 0xFF21A35E.toInt(); else -> 0xFFF2843A.toInt() }
+                ui.round(c, x + 12f, y + 13f, 36f, 36f, 10f, col)
+                ui.txt(c, if (r.startsWith("Já")) "⇩" else "↗", x + 30f, y + 38f, 18f, Color.WHITE, align = Paint.Align.CENTER)
+                ui.txt(c, r, x + 60f, y + 37f, 15f, Pal.text, maxW = 520f)
+                return@rows
+            }
+            val v = r as Library.Version
             val tag = when { v.md5 in mine -> "✓ sua ROM" to 0xFF21A35E.toInt(); v.patch != null && v.ptbr -> "Traduzir ›" to 0xFF2F8CFF.toInt(); v.patch != null -> "Patch ›" to 0xFF6B7585.toInt(); else -> null }
             var right = 592f
             tag?.let { (t, col) -> val w = ui.width(t, 12f) + 18f; right -= w; ui.round(c, x + right, y + 19f, w, 24f, 12f, col); ui.txt(c, t, x + right + w / 2, y + 35f, 12f, Color.WHITE, align = Paint.Align.CENTER) }

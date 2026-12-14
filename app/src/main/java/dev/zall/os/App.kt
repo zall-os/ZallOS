@@ -193,7 +193,7 @@ class App(val act: MainActivity) {
     var libLoading: String? = null; var libScan: String? = null
     private val ownedBySys = HashMap<String, Map<String, Game>>()
     private var scanToken = 0
-    val libFilters = listOf("Todos", "Tenho", "PT‑BR")
+    val libFilters = listOf("Todos", "Tenho", "PT‑BR", "Grátis")
 
     fun libSystems() = Library.systems().sortedByDescending { (games[it.id]?.size ?: 0) > 0 }
     fun libSysNow() = libSystems().getOrNull(libSys)
@@ -205,12 +205,16 @@ class App(val act: MainActivity) {
         if (libQuery.isNotEmpty()) { val w = libQuery.lowercase().split(' ').filter { it.isNotEmpty() }; l = l.filter { g -> w.all { it in g.title.lowercase() } } }
         return when (libFilter) {
             1 -> l.filter { ownsGame(it) }
-            2 -> l.filter { Library.cachedVersions(it.id)?.any { v -> v.ptbr } == true }
-            else -> l
+            2 -> l.filter { !it.homebrew && Library.cachedVersions(it.id)?.any { v -> v.ptbr } == true }
+            3 -> l.filter { it.homebrew }
+            else -> l.filter { !it.homebrew }
         }
     }
     fun libGame() = libList().getOrNull(li)
     fun libVersions(): List<Library.Version> = libGame()?.let { Library.cachedVersions(it.id) } ?: emptyList()
+    /** ações extras no topo da tela de versões de um jogo grátis */
+    fun libActions(): List<String> = if (libGame()?.homebrew == true) listOf("Baixar no itch.io", "Página no RetroAchievements", "Já baixei: trazer da pasta Download") else emptyList()
+    fun libRows(): List<Any> = libActions() + libVersions()
 
     fun openLibrary() {
         if (!Cheevos.connected(store)) { say("Conecte o RetroAchievements em Opções › Conta para usar a Biblioteca"); return }
@@ -264,7 +268,10 @@ class App(val act: MainActivity) {
 
     /** A numa versão: se você tem, avisa; se tem patch de tradução, aplica na sua ROM */
     private fun versionAction() {
-        val g = libGame() ?: return; val v = libVersions().getOrNull(vi) ?: return; val s = libSysNow() ?: return
+        val g = libGame() ?: return; val s = libSysNow() ?: return
+        val acts = libActions()
+        if (vi < acts.size) { freeAction(vi, g, s); return }
+        val v = libVersions().getOrNull(vi - acts.size) ?: return
         val mine = owned(s.id)
         if (v.md5 in mine) { say("Você já tem esta versão: ${java.io.File(mine[v.md5]!!.path).name}"); return }
         if (v.patch == null) { say("Esta versão não tem patch. Use o seu próprio arquivo desta versão."); return }
@@ -280,6 +287,26 @@ class App(val act: MainActivity) {
                 redraw()
             }
         }.start()
+    }
+
+    /** jogo grátis: abre a página do autor (busca no itch.io), a página do RetroAchievements, ou importa o que já baixou */
+    private fun freeAction(i: Int, g: Library.RaGame, s: Sys) {
+        when (i) {
+            0 -> act.openUrl("https://itch.io/search?q=" + java.net.URLEncoder.encode(g.title.substringBefore(" ("), "UTF-8"))
+            1 -> act.openUrl("https://retroachievements.org/game/${g.id}")
+            else -> {
+                libLoading = "Procurando ${g.title} na pasta Download…"; redraw()
+                Thread {
+                    val f = runCatching { Library.importDownloaded(s, g, store.roots(act)) }.getOrNull()
+                    act.runOnUiThread {
+                        libLoading = null
+                        if (f != null) { Sfx.play(Sfx.S.DONE); say("Pronto ✓ ${f.name} está na sua lista"); act.rescan(); ownedBySys.remove(s.id); loadLib() }
+                        else say("Não achei este jogo em Download (precisa ser a versão aceita, veja a lista)")
+                        redraw()
+                    }
+                }.start()
+            }
+        }
     }
 
     fun tapLib(i: Int) { if (i == li) confirm() else li = i; redraw() }
@@ -317,7 +344,7 @@ class App(val act: MainActivity) {
         when (r) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
             "A" -> confirm(); "B" -> back(); "START" -> start()
-            "Y" -> if (mode == Mode.LIB) pickLibFilter((libFilter + 1) % 3) else fav()
+            "Y" -> if (mode == Mode.LIB) pickLibFilter((libFilter + 1) % libFilters.size) else fav()
             "X" -> when (mode) { Mode.MEDIA -> askSearch(); Mode.LIB -> act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", libQuery) { libQuery = it; li = 0; redraw() }; else -> openAchievements() }
             "L" -> if (mode == Mode.LIB) pickLibSys(libSys - 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + optTabs.size - 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
             "R" -> if (mode == Mode.LIB) pickLibSys(libSys + 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
@@ -347,7 +374,7 @@ class App(val act: MainActivity) {
                 else ci = (ci + dy).coerceIn(0, maxOf(0, o.size - 1))
             }
             Mode.LIB -> { val n = libList().size; if (n > 0) li = (li + dy + dx * 6).coerceIn(0, n - 1) }
-            Mode.LIBGAME -> { val n = libVersions().size; if (n > 0) vi = (vi + dy).coerceIn(0, n - 1) }
+            Mode.LIBGAME -> { val n = libRows().size; if (n > 0) vi = (vi + dy).coerceIn(0, n - 1) }
             Mode.ACH -> if (dy != 0 || dx != 0) achPage = maxOf(0, achPage + dy + dx)
             Mode.EMUS -> ei = (ei + dy).coerceIn(0, maxOf(0, emuRows().size - 1))
             Mode.MEDIA -> { if (dx != 0) { mediaTab = (mediaTab + dx + 3) % 3; mi = 0; found = null } else mi = (mi + dy).coerceIn(0, maxOf(0, mediaList().size - 1)) }

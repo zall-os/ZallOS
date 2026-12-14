@@ -15,7 +15,8 @@ import java.util.zip.ZipInputStream
  * O ZallOS não baixa jogos: usa os seus arquivos. Patches de tradução são aplicados na sua ROM.
  */
 object Library {
-    data class RaGame(val id: Int, val title: String, val icon: String, val achs: Int, val points: Int, val hashes: List<String>)
+    /** homebrew = jogo independente/feito por fãs, distribuído de graça pelo próprio autor */
+    data class RaGame(val id: Int, val title: String, val icon: String, val achs: Int, val points: Int, val hashes: List<String>, val homebrew: Boolean = false)
     data class Version(val md5: String, val name: String, val labels: List<String>, val patch: String?) {
         val ptbr get() = PTBR.containsMatchIn(name) || labels.any { PTBR.containsMatchIn(it) }
     }
@@ -37,10 +38,13 @@ object Library {
             .filter { it.optInt("NumAchievements") > 0 }
             .map { o ->
                 val hs = o.optJSONArray("Hashes")
-                RaGame(o.getInt("ID"), o.optString("Title"), o.optString("ImageIcon"), o.optInt("NumAchievements"), o.optInt("Points"),
-                    if (hs == null) emptyList() else (0 until hs.length()).map { hs.getString(it).lowercase() })
+                val t = o.optString("Title")
+                val hb = t.startsWith("~Homebrew~")
+                RaGame(o.getInt("ID"), if (hb) t.removePrefix("~Homebrew~").trim() else t, o.optString("ImageIcon"), o.optInt("NumAchievements"), o.optInt("Points"),
+                    if (hs == null) emptyList() else (0 until hs.length()).map { hs.getString(it).lowercase() }, hb)
             }
-            .filter { !it.title.startsWith("~") }   // ~Hack~, ~Homebrew~, ~Test Kit~ etc. ficam de fora
+            // ~Hack~, ~Prototype~, ~Unlicensed~ etc. ficam de fora; ~Homebrew~ fica (são gratuitos dos autores)
+            .filter { it.homebrew || !it.title.startsWith("~") }
             .sortedBy { it.title.lowercase() }
         games[sys] = list
         return list
@@ -70,6 +74,22 @@ object Library {
     // ---------- seus jogos: hash de cada ROM do sistema ----------
     /** hash → seu jogo (calcula uma vez e guarda) */
     fun owned(games: List<Game>): Map<String, Game> = games.filter { it.pkg == null }.mapNotNull { g -> Cheevos.cachedHash(g)?.let { it to g } }.toMap()
+
+    // ---------- homebrew baixado: procura na pasta Download e leva para a pasta de jogos ----------
+    /** procura em Download um arquivo deste jogo (pelo hash) e move para Roms/<pasta do sistema>; devolve o arquivo novo */
+    fun importDownloaded(s: Sys, g: RaGame, roots: List<File>): File? {
+        val dl = File(android.os.Environment.getExternalStorageDirectory(), "Download")
+        val files = dl.walkTopDown().maxDepth(2).filter { it.isFile && (it.extension.lowercase() in s.exts || it.extension.equals("zip", true)) && it.length() < 96L * 1024 * 1024 }
+        for (f in files) {
+            val h = Cheevos.hash(Game(f.nameWithoutExtension, f.path, s.id)) ?: continue
+            if (h !in g.hashes) continue
+            val root = roots.firstOrNull { it.exists() } ?: roots.firstOrNull() ?: return null
+            val dest = File(File(root, s.folders.first()), f.name).apply { parentFile?.mkdirs() }
+            if (!f.renameTo(dest)) { f.copyTo(dest, overwrite = true); f.delete() }
+            return dest
+        }
+        return null
+    }
 
     // ---------- patch de tradução ----------
     /**

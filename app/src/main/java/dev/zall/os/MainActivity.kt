@@ -282,6 +282,8 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null).show()
     }
 
+    fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { app.say("Não consegui abrir o navegador") } }
+
     fun askText(title: String, hint: String, initial: String, done: (String) -> Unit) {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val t = EditText(this).apply { this.hint = hint; setText(initial); setSingleLine(); selectAll() }
