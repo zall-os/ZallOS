@@ -90,6 +90,10 @@ class MainActivity : Activity() {
         bottomView.invalidate()
     }
 
+    /** volta o ZallOS para a frente (depois de fechar o emulador) */
+    fun bringFront() { runCatching { startActivity(android.content.Intent(this, MainActivity::class.java)
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+
     fun leavePlay() {
         watcher?.interrupt(); watcher = null
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)

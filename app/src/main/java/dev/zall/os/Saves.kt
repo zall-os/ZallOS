@@ -19,6 +19,9 @@ object Saves {
     private val known = HashMap<String, String>()
 
     /** manda e espera a resposta (null = sem resposta). Bloqueia: chamar fora da thread da tela */
+    /** o RetroArch está aberto (responde aos comandos de rede)? */
+    fun running(): Boolean = ask("GET_STATUS", 700) != null
+
     private fun ask(cmd: String, timeout: Int = 1500): String? = runCatching {
         DatagramSocket().use { s ->
             s.soTimeout = timeout

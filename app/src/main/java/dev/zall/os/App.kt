@@ -533,6 +533,7 @@ class App(val act: MainActivity) {
     fun closeOpen() { openPkg?.let { act.closeApp(it) }; openPkg = null }
 
     private var resumeSlot = -1
+    private var raChecked = false
     private fun startLaunch(g: Game, e: Emu?, resumeSlot: Int = -1) {
         this.resumeSlot = resumeSlot
         // primeira vez no RetroArch sem login de jogo: pede a senha uma vez (dá para pular)
@@ -556,6 +557,12 @@ class App(val act: MainActivity) {
 
     private fun doLaunch(g: Game) {
         if (mode != Mode.LAUNCH) return
+        // RetroArch esquecido aberto: fecha antes, senão ele se encerra ao receber o jogo novo e o jogo não abre
+        val e = playEmu
+        if (g.pkg == null && e != null && e.id.startsWith("ra_") && !raChecked) {
+            val pkg = Launcher.resolvePackage(act, e, store)
+            if (pkg != null) { raKill(pkg) { raChecked = true; doLaunch(g); raChecked = false }; return }
+        }
         launching = null
         val top = if (!dualScreen(g)) act.topDisplayForGame() else null
         val err = Launcher.launch(act, g, store, top)
@@ -572,13 +579,31 @@ class App(val act: MainActivity) {
     }
 
     /** jogo fechado (botão na tela de baixo, ou o RetroArch parou de responder) */
+    /**
+     * Fecha o RetroArch de vez. O QUIT nem sempre encerra o processo no Android; mas quando o RetroArch recebe
+     * um pedido para abrir OUTRO jogo, ele se encerra sozinho (finish + exit). Usamos isso: só se ele ainda estiver aberto.
+     */
+    private fun raKill(pkg: String, done: (() -> Unit)? = null) = Thread {
+        if (Saves.running()) {
+            RaCmd.send("QUIT"); Thread.sleep(1200)
+            if (Saves.running()) runCatching {
+                act.startActivity(android.content.Intent().setClassName(pkg, "com.retroarch.browser.retroactivity.RetroActivityFuture")
+                    .putExtra("ROM", "/zallos/fechar").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                Thread.sleep(1500)
+            }
+        }
+        done?.let { act.runOnUiThread(it) }
+    }.start()
+
     fun endPlay(quit: Boolean) {
         if (mode != Mode.PLAY) return
+        val raPkg = if (quit && playEmu?.id?.startsWith("ra_") == true) playEmu?.let { Launcher.resolvePackage(act, it, store) } else null
         if (quit && playEmu?.id?.startsWith("ra_") == true) { RaCmd.send("QUIT"); act.window.decorView.postDelayed({ RaCmd.send("QUIT") }, 300) }
         playing = null; mode = Mode.LIST
         store.finishSession()
         act.leavePlay()
-        if (quit && store.closeEmu) act.window.decorView.postDelayed({ closeOpen() }, 1500)
+        if (raPkg != null) act.window.decorView.postDelayed({ raKill(raPkg) { act.bringFront() } }, 600)
+        else if (quit && store.closeEmu) act.window.decorView.postDelayed({ closeOpen() }, 1500)
         redraw()
     }
 
