@@ -23,6 +23,10 @@ class Closer : AccessibilityService() {
 
         fun available() = instance != null
 
+        /** jogo em andamento: avisa assim que o emulador sumir de todas as telas */
+        @Volatile var watchPkg: String? = null
+        @Volatile var onGone: (() -> Unit)? = null
+
         /** tenta root; devolve true se fechou */
         fun root(pkg: String): Boolean = runCatching {
             val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "am force-stop $pkg"))
@@ -37,6 +41,8 @@ class Closer : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        // jogo aberto: quando as janelas mudam, confere logo se o emulador ainda está em alguma tela
+        if (watchPkg != null && (e?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || e?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) checkSoon()
         if (target == null) return
         if (System.currentTimeMillis() > until) { finish(); return }
         // a tela de Configurações abre na tela de cima: procura a janela dela em todas as telas, não só na que tem o foco
@@ -55,6 +61,19 @@ class Closer : AccessibilityService() {
         rootInActiveWindow?.takeIf { it.packageName?.toString() == "com.android.settings" }?.let { return it }
         val wins = if (android.os.Build.VERSION.SDK_INT >= 30) runCatching { getWindowsOnAllDisplays().let { m -> (0 until m.size()).flatMap { m.valueAt(it) } } }.getOrDefault(windows) else windows
         return wins.mapNotNull { runCatching { it.root }.getOrNull() }.firstOrNull { it.packageName?.toString() == "com.android.settings" }
+    }
+
+    private val h by lazy { android.os.Handler(mainLooper) }
+    private var checking = false
+    private fun checkSoon() {
+        if (checking) return; checking = true
+        h.postDelayed({
+            checking = false
+            val p = watchPkg ?: return@postDelayed
+            if (hasWindow(p) != false) return@postDelayed
+            // confirma de novo um instante depois (troca de tela do próprio emulador some por um momento)
+            h.postDelayed({ val q = watchPkg; if (q == p && hasWindow(p) == false) { watchPkg = null; onGone?.invoke() } }, 350)
+        }, 250)
     }
 
     /** o app [pkg] ainda tem janela aberta em alguma tela? (null = não dá para saber) */

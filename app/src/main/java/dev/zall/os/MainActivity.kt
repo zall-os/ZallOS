@@ -97,15 +97,21 @@ class MainActivity : Activity() {
     fun enterPlay() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val isRa = app.playEmu?.id?.startsWith("ra_") == true
+        // aviso imediato pelo serviço do ZallOS quando o emulador fecha (sem esperar a próxima conferida)
+        window.decorView.postDelayed({
+            val pkg = app.playing?.pkg ?: app.openPkg
+            if (app.mode == App.Mode.PLAY && pkg != null) { Closer.watchPkg = pkg
+                Closer.onGone = { runOnUiThread { if (app.mode == App.Mode.PLAY) { app.endPlay(quit = false); app.openPkg = null } } } }
+        }, 8000)
         watcher = Thread {
             var misses = 0; var lastAch = 0L; var gone = 0
             while (app.mode == App.Mode.PLAY && !Thread.currentThread().isInterrupted) {
-                runCatching { Thread.sleep(3000) }.onFailure { return@Thread }
+                runCatching { Thread.sleep(1500) }.onFailure { return@Thread }
                 val g = app.playing ?: break
                 if (System.currentTimeMillis() - lastAch > 60_000) { lastAch = System.currentTimeMillis(); runCatching { Cheevos.progress(app.store, g, force = true) }; app.redraw() }
                 // o emulador fechou (saiu pelo menu dele)? o serviço do ZallOS vê se ainda tem janela dele em alguma tela
                 val pkg = g.pkg ?: app.openPkg
-                if (pkg != null && System.currentTimeMillis() - app.playAt > 12_000) {
+                if (pkg != null && System.currentTimeMillis() - app.playAt > 8_000) {
                     val open = Closer.instance?.hasWindow(pkg)
                     gone = if (open == false) gone + 1 else 0
                     // saiu pelo emulador: só volta para o ZallOS (sem abrir a tela de Forçar parada)
@@ -159,6 +165,7 @@ class MainActivity : Activity() {
     }
 
     fun leavePlay() {
+        Closer.watchPkg = null; Closer.onGone = null
         watcher?.interrupt(); watcher = null
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         restoreTop()
