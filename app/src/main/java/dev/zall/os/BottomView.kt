@@ -119,7 +119,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val msg = app.busy ?: app.installing ?: app.toast
         if (msg != null) { ui.txt(c, msg, 16f, y + 29f, 14f, Pal.text, maxW = 600f); return }
         val list = when (app.mode) {
-            App.Mode.HOME -> listOf("A" to "Abrir", "START" to "Configurações")
+            App.Mode.HOME -> listOfNotNull("A" to "Abrir", if (Catalog.sys(app.tile()?.id ?: "") != null) "X" to "Pasta" else null, "START" to "Opções")
             App.Mode.LIST -> listOf("A" to "Jogar", "X" to "Conquistas", "Y" to "Favorito", "START" to "Configurações")
             App.Mode.ACH -> listOf("B" to "Voltar", "▲▼" to "Página")
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> emptyList()

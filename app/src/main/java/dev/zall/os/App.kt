@@ -169,7 +169,7 @@ class App(val act: MainActivity) {
             Opt("Sons", if (store.sounds) "‹ Sim ›" else "‹ Não ›", true) { store.sounds = !store.sounds; Sfx.enabled = store.sounds; Sfx.play(Sfx.S.OK) },
             Opt("Abertura ao ligar", if (store.bootSplash) "‹ Sim ›" else "‹ Não ›", true) { store.bootSplash = !store.bootSplash },
             Opt("Inverter as telas", "›") { act.swapScreens() },
-            Opt("Visual de cada sistema", "START no sistema ›") { mode = Mode.HOME; say("No Início, escolha o sistema e aperte START") },
+            Opt("Visual de cada sistema", "X no sistema ›") { mode = Mode.HOME; say("No Início, escolha o sistema e aperte X") },
         )
         else -> listOf(
             Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓ ZallOS ›" else "›") { act.openHomeSettings() },
@@ -354,7 +354,7 @@ class App(val act: MainActivity) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
             "A" -> confirm(); "B" -> back(); "START" -> start()
             "Y" -> if (mode == Mode.LIB) pickLibFilter((libFilter + 1) % filters().size) else fav()
-            "X" -> when (mode) { Mode.MEDIA -> askSearch(); Mode.LIB -> act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", libQuery) { libQuery = it; li = 0; redraw() }; else -> openAchievements() }
+            "X" -> when (mode) { Mode.MEDIA -> askSearch(); Mode.LIB -> act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", libQuery) { libQuery = it; li = 0; redraw() }; Mode.HOME -> openCfg(); else -> openAchievements() }
             "L" -> if (mode == Mode.LIB) pickLibSys(libSys - 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + optTabs.size - 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
             "R" -> if (mode == Mode.LIB) pickLibSys(libSys + 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
         }
@@ -493,7 +493,9 @@ class App(val act: MainActivity) {
 
     fun start() {
         if (mode == Mode.EMUS) { val m = Installer.missing(act, this); if (m.isEmpty()) say("Nenhum emulador faltando") else installEmus(m); return }
-        if (mode == Mode.HOME || mode == Mode.LIST) { openCfg(); return }
+        // no Início, START abre as opções do console inteiro; a pasta do sistema fica no X
+        if (mode == Mode.HOME) { mode = Mode.OPTIONS; oi = 0; Sfx.play(Sfx.S.OK); return }
+        if (mode == Mode.LIST) { openCfg(); return }
     }
 
     // ---------- abrir jogo: cartucho na tela de cima, depois o emulador ----------
