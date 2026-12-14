@@ -122,7 +122,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             Art.system(context, t.id)?.let { ui.fit(c, it, ix + 3f, iy + 3f, ic - 6f, ic - 6f) }
                 ?: ui.txt(c, t.short, ix + ic / 2, iy + ic * .62f, 18f, Color.WHITE, align = Paint.Align.CENTER)
             ui.txt(c, if (t.id == "md") "Mega Drive" else t.short.takeIf { t.id !in setOf("rec", "fav", "opt", "and", "arc") } ?: t.name.removePrefix("Jogos "),
-                x + tw / 2, y + th - 12f, 12f, Pal.text, maxW = tw - 8f, align = Paint.Align.CENTER)
+                x + tw / 2, y + th - 12f, 12f, Pal.text, maxW = tw - 8f, align = Paint.Align.CENTER, weight = 900)
             if (sel) ui.border(c, x, y, tw, th, 18f, Pal.accent)
             hit(x, y, tw, th) { app.tapTile(i) }
         }

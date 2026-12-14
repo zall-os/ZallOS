@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Catalog.load(this)
+        Ui.init(this)
         app = App(this)
         Pal.dark = app.store.dark
         Sfx.enabled = app.store.sounds; Sfx.init()

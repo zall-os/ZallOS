@@ -56,13 +56,13 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             (Catalog.sys(t.id)?.let { s -> Launcher.emuFor(app.store, s)?.let { " · ${it.name}" } } ?: "")
         bannerOf(c, t.name, count, t.color, t.id, Catalog.sys(t.id) != null)
         // recentes
-        ui.txt(c, "JOGADOS RECENTEMENTE", 22f, 258f, 12f, Pal.muted)
+        ui.txt(c, "JOGADOS RECENTEMENTE", 22f, 258f, 12f, Pal.muted, weight = 900, spacing = 1.5f)
         app.list("rec").take(3).forEachIndexed { i, g ->
             val x = 22f + i * 204f
             ui.card(c, x, 270f, 192f, 68f, 16f)
             thumb(c, g, x + 10f, 280f, 48f)
-            ui.txt(c, g.title, x + 68f, 300f, 13f, Pal.text, maxW = 116f)
-            ui.txt(c, Catalog.sys(g.sys)?.short ?: "", x + 68f, 318f, 11f, Pal.muted, bold = false)
+            ui.txt(c, g.title, x + 68f, 300f, 13f, Pal.text, maxW = 116f, weight = 700)
+            ui.txt(c, Catalog.sys(g.sys)?.short ?: "", x + 68f, 318f, 11f, Pal.muted, weight = 700)
         }
     }
 
@@ -78,8 +78,9 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             } ?: Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
             else -> Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
         }
-        ui.txt(c, title, 26f, 190f, 46f, Color.WHITE, maxW = 410f)
-        ui.txt(c, sub, 26f, 214f, 15f, 0xEEFFFFFF.toInt(), maxW = 410f)
+        // igual ao protótipo: título 50 px peso 900 (quebra em 2 linhas), subtítulo 15 px peso 800
+        ui.wrapUp(c, title, 26f, 178f, 50f, Color.WHITE, 410f, 47.5f)
+        ui.txt(c, sub, 26f, 205f, 15f, 0xEEFFFFFF.toInt(), maxW = 410f)
     }
 
     private fun thumb(c: Canvas, g: Game, x: Float, y: Float, size: Float) {

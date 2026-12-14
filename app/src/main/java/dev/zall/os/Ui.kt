@@ -31,7 +31,20 @@ class Ui {
     var u = 1f
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = font(800) }
+
+    companion object {
+        /** Nunito (fonte livre, a mesma do protótipo), com o peso escolhido: 600 texto, 800 normal, 900 títulos */
+        private var assets: android.content.res.AssetManager? = null
+        private val faces = HashMap<Int, Typeface>()
+        fun init(ctx: android.content.Context) { assets = ctx.assets }
+        fun font(weight: Int): Typeface {
+            faces[weight]?.let { return it }
+            val f = assets?.let { a -> runCatching { Typeface.Builder(a, "fonts/nunito.ttf").setFontVariationSettings("'wght' $weight").build() }.getOrNull() }
+                ?: return Typeface.create(Typeface.DEFAULT, if (weight >= 700) Typeface.BOLD else Typeface.NORMAL)
+            faces[weight] = f; return f
+        }
+    }
     private val bmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val r = RectF()
 
@@ -75,28 +88,44 @@ class Ui {
         c.restore()
     }
 
-    fun txt(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, maxW: Float = 0f, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = true) {
+    fun txt(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, maxW: Float = 0f, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = true,
+            weight: Int = if (bold) 800 else 600, spacing: Float = 0f) {
         text.textSize = s(size); text.color = color; text.textAlign = align
-        text.typeface = if (bold) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
+        text.typeface = font(weight); text.letterSpacing = spacing / size
         var t = str
         if (maxW > 0) {
             val n = text.breakText(t, true, s(maxW), null)
             if (n < t.length) t = t.substring(0, maxOf(0, n - 1)) + "…"
         }
         c.drawText(t, s(x), s(y), text)
+        text.letterSpacing = 0f
+    }
+
+    /** texto em até [lines] linhas quebrando nas palavras; devolve quantas linhas usou. y é a base da ÚLTIMA linha (texto cresce para cima, como no banner) */
+    fun wrapUp(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, maxW: Float, lineH: Float, weight: Int = 900, lines: Int = 2): Int {
+        text.textSize = s(size); text.typeface = font(weight); text.textAlign = Paint.Align.LEFT
+        val out = mutableListOf<String>(); var cur = ""
+        for (w in str.split(' ')) {
+            val t = if (cur.isEmpty()) w else "$cur $w"
+            if (cur.isNotEmpty() && text.measureText(t) > s(maxW)) { out += cur; cur = w } else cur = t
+        }
+        if (cur.isNotEmpty()) out += cur
+        val shown = if (out.size > lines) out.take(lines - 1) + out.drop(lines - 1).joinToString(" ") else out
+        shown.forEachIndexed { i, l -> txt(c, l, x, y - (shown.size - 1 - i) * lineH, size, color, maxW = maxW, weight = weight) }
+        return shown.size
     }
 
     /** texto com contorno escuro (logos/títulos no estilo da ZallEngine) */
     fun inked(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, outline: Float = 5f) {
         text.textSize = s(size); text.textAlign = Paint.Align.LEFT
-        text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        text.typeface = font(900)
         text.style = Paint.Style.STROKE; text.strokeWidth = s(outline); text.strokeJoin = Paint.Join.ROUND; text.color = Pal.ink
         c.drawText(str, s(x), s(y), text)
         text.style = Paint.Style.FILL; text.color = color
         c.drawText(str, s(x), s(y), text)
     }
 
-    fun width(str: String, size: Float): Float { text.textSize = s(size); return text.measureText(str) / u }
+    fun width(str: String, size: Float, weight: Int = 800): Float { text.textSize = s(size); text.typeface = font(weight); return text.measureText(str) / u }
 
     fun bitmap(c: Canvas, b: Bitmap, x: Float, y: Float, w: Float, h: Float, rad: Float = 0f, cover: Boolean = false) {
         val dst = RectF(s(x), s(y), s(x + w), s(y + h))
