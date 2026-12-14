@@ -89,48 +89,64 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, x, y, size)
     }
 
+    /**
+     * Layout do jogo: capa grande à esquerda; ao lado o nome (logo) grande, sistema/emulador e tempos;
+     * embaixo, de ponta a ponta até o fim da tela, as conquistas.
+     */
     private fun game(c: Canvas, g: Game) {
         val s = Catalog.sys(g.sys)
         app.wantBackground(g)
-        thumb(c, g, 24f, 54f, 220f)
-        val x = 266f
-        val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 400) else null
-        var y: Float
+        val H = height / ui.u
+        thumb(c, g, 22f, 20f, 250f)
+        val x = 294f; val w = 324f
+        val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 480) else null
         if (logo != null) {
             // balanço bem leve: sobe e desce 3 px e inclina um pouco, ciclo de 5 s
             val t = (System.currentTimeMillis() % 5000L) / 5000.0 * 2 * Math.PI
             val dy = (Math.sin(t) * 3).toFloat(); val rot = (-1.6 + Math.sin(t) * .5).toFloat()
-            c.save(); c.rotate(rot, ui.s(x + 170f), ui.s(95f))
-            ui.fit(c, logo, x, 44f + dy, 340f, 100f)   // logos já vêm sem borda transparente: todas ficam grandes
-            c.restore(); y = 156f
+            c.save(); c.rotate(rot, ui.s(x + w / 2), ui.s(80f))
+            ui.fit(c, logo, x, 18f + dy, w, 148f)   // a logo ocupa todo o espaço ao lado da capa
+            c.restore()
             postInvalidateDelayed(50)
+        } else {
+            // sem logo: o nome o maior possível ocupando o espaço ao lado da capa (até 2 linhas)
+            fun split(size: Float): Pair<String, String> {
+                var l1 = ""; var l2 = ""
+                for (wd in g.title.split(' ')) { val t = if (l1.isEmpty()) wd else "$l1 $wd"; if (l2.isEmpty() && ui.width(t, size, 900) <= w) l1 = t else l2 = if (l2.isEmpty()) wd else "$l2 $wd" }
+                return l1 to l2
+            }
+            var size = 64f
+            while (size > 24f) { val (a1, a2) = split(size); if (ui.width(a1, size, 900) <= w && ui.width(a2, size, 900) <= w && (a2.isEmpty() || size * 2.05f <= 148f)) break; size -= 2f }
+            val (l1, l2) = split(size)
+            if (l2.isEmpty()) ui.inked(c, l1, x, 92f + size * .36f, size, 0xFF7B5CFF.toInt(), size * .16f)
+            else { ui.inked(c, l1, x, 26f + size * .82f, size, 0xFF7B5CFF.toInt(), size * .16f); ui.inked(c, l2, x, 26f + size * 1.84f, size, Color.WHITE, size * .16f) }
         }
-        else { ui.inked(c, g.title, x, 88f, if (g.title.length > 18) 24f else 30f, 0xFF7B5CFF.toInt(), 6f); y = 108f }
-        // chips
+        var y = 178f   // chips e tempos descem: os tempos terminam na linha de baixo da capa (y 270)
+        // chips: sistema e emulador
         val chip1 = s?.name ?: ""; val chip2 = if (g.pkg != null) "App Android" else s?.let { Launcher.emuFor(app.store, it)?.name } ?: ""
         val w1 = ui.width(chip1, 12f) + 22f
         ui.round(c, x, y, w1, 26f, 13f, s?.color ?: Pal.accent); ui.txt(c, chip1, x + 11f, y + 17f, 12f, Color.WHITE)
-        ui.card(c, x + w1 + 7f, y, ui.width(chip2, 12f) + 22f, 26f, 13f); ui.txt(c, chip2, x + w1 + 18f, y + 17f, 12f, Pal.text)
+        ui.card(c, x + w1 + 7f, y, ui.width(chip2, 12f) + 22f, 26f, 13f); ui.txt(c, chip2, x + w1 + 18f, y + 17f, 12f, Pal.text, maxW = w - w1 - 30f)
         y += 38f
         // tempo jogado / última vez
         val ms = app.store.playMs(g.key); val last = app.store.lastPlayed(g.key)
-        stat(c, x, y, "TEMPO JOGADO", if (ms <= 0) "—" else String.format(Locale.getDefault(), "%.1f h", ms / 3_600_000.0))
-        stat(c, x + 182f, y, "ÚLTIMA VEZ", when {
+        stat(c, x, y, (w - 10f) / 2, "TEMPO JOGADO", if (ms <= 0) "—" else String.format(Locale.getDefault(), "%.1f h", ms / 3_600_000.0))
+        stat(c, x + (w + 10f) / 2, y, (w - 10f) / 2, "ÚLTIMA VEZ", when {
             last <= 0 -> "nunca"
             else -> TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - last).let { d -> if (d == 0L) "hoje" else if (d == 1L) "ontem" else "há $d dias" }
         })
-        y += 66f
-        achievements(c, g, x, y)
-        if (app.mode == App.Mode.MEDIA) ui.txt(c, "Escolhendo ${listOf("capa", "fundo", "logo")[app.mediaTab]}…", 134f, 300f, 12f, Pal.muted, align = android.graphics.Paint.Align.CENTER)
+        // conquistas: embaixo, ocupando a largura toda até o fim da tela
+        achievements(c, g, 22f, 286f, 596f, H - 286f - 16f)
+        if (app.mode == App.Mode.MEDIA) ui.txt(c, "Escolhendo ${listOf("capa", "fundo", "logo")[app.mediaTab]}…", 147f, 262f, 12f, Pal.muted, align = android.graphics.Paint.Align.CENTER)
     }
 
     /** cartão de conquistas: pontos, barra de progresso e os emblemas em quadradinhos (X abre todas) */
-    private fun achievements(c: Canvas, g: Game, x: Float, y: Float) {
+    private fun achievements(c: Canvas, g: Game, x: Float, y: Float, w: Float, h: Float) {
         val st = app.store
         val msg = when {
             g.pkg != null -> "Jogo Android: as conquistas ficam dentro do próprio jogo."
             !Cheevos.supports(g) -> "Este sistema não tem conquistas pelo ZallOS."
-            !Cheevos.connected(st) -> "Conecte o RetroAchievements em Opções para ver aqui."
+            !Cheevos.connected(st) -> "Conecte o RetroAchievements em Opções › Conta para ver o progresso aqui."
             else -> {
                 Cheevos.request(st, g)
                 // já adianta os vizinhos da lista: ao descer, as conquistas aparecem na hora
@@ -139,36 +155,41 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             }
         }
         val p = Cheevos.cached(g)
-        val h = if (msg == null && p != null && p.list.isNotEmpty()) 120f else 64f
-        ui.card(c, x, y, 352f, h, 16f)
-        ui.txt(c, "🏆 Conquistas", x + 12f, y + 24f, 15f, Pal.text)
+        ui.card(c, x, y, w, h, 18f)
+        ui.txt(c, "🏆 Conquistas", x + 14f, y + 28f, 16f, Pal.text, weight = 900)
         when {
-            msg != null -> ui.txt(c, msg, x + 12f, y + 46f, 12f, Pal.muted, maxW = 330f, bold = false)
-            !Cheevos.known(g) -> ui.txt(c, "Buscando no RetroAchievements…", x + 12f, y + 46f, 12f, Pal.muted, bold = false)
-            p == null -> ui.txt(c, "Jogo não encontrado no RetroAchievements (ROM diferente?).", x + 12f, y + 46f, 12f, Pal.muted, maxW = 330f, bold = false)
-            p.list.isEmpty() -> ui.txt(c, "Este jogo não tem conquistas.", x + 12f, y + 46f, 12f, Pal.muted, bold = false)
+            msg != null -> ui.txt(c, msg, x + 14f, y + 54f, 13f, Pal.muted, maxW = w - 28f, weight = 700)
+            !Cheevos.known(g) -> ui.txt(c, "Buscando no RetroAchievements…", x + 14f, y + 54f, 13f, Pal.muted, weight = 700)
+            p == null -> ui.txt(c, "Jogo não encontrado no RetroAchievements (ROM diferente?).", x + 14f, y + 54f, 13f, Pal.muted, maxW = w - 28f, weight = 700)
+            p.list.isEmpty() -> ui.txt(c, "Este jogo não tem conquistas.", x + 14f, y + 54f, 13f, Pal.muted, weight = 700)
             else -> {
-                ui.txt(c, "${p.got}/${p.list.size} · ${p.points}/${p.total} pts", x + 340f, y + 24f, 12f, Pal.muted, align = android.graphics.Paint.Align.RIGHT)
-                ui.round(c, x + 12f, y + 34f, 328f, 8f, 4f, Pal.track)
-                if (p.got > 0) ui.round(c, x + 12f, y + 34f, 328f * p.got / p.list.size, 8f, 4f, 0xFFFFB800.toInt())
-                // até 9 quadradinhos: primeiro as ganhas, depois as que faltam
-                val show = (p.list.filter { it.earned } + p.list.filter { !it.earned }).take(9)
-                show.forEachIndexed { i, a ->
-                    val bx = x + 12f + i * 36.5f; val by = y + 52f
+                val pct = p.got * 100 / p.list.size
+                ui.txt(c, "${p.got}/${p.list.size}", x + 140f, y + 28f, 16f, Pal.text, weight = 900)
+                ui.txt(c, "${p.points}/${p.total} pts · $pct%", x + 148f + ui.width("${p.got}/${p.list.size}", 16f, 900), y + 28f, 12f, Pal.muted, weight = 700)
+                ui.round(c, x + 14f, y + 40f, w - 28f, 9f, 4.5f, Pal.track)
+                if (p.got > 0) ui.round(c, x + 14f, y + 40f, (w - 28f) * p.got / p.list.size, 9f, 4.5f, 0xFFFFB800.toInt())
+                // emblemas em grade: ganhas primeiro, quantas couberem até o fim do cartão
+                val bs = 40f; val gap = 8f
+                val cols = ((w - 28f + gap) / (bs + gap)).toInt()
+                val rows = ((h - 60f - 34f + gap) / (bs + gap)).toInt().coerceAtLeast(1)
+                val order = p.list.filter { it.earned } + p.list.filter { !it.earned }
+                order.take(cols * rows).forEachIndexed { i, a ->
+                    val bx = x + 14f + (i % cols) * (bs + gap); val by = y + 60f + (i / cols) * (bs + gap)
                     val b = Cheevos.badge(a.badge, a.earned)
-                    if (b != null) ui.bitmap(c, b, bx, by, 32f, 32f, 7f) else ui.round(c, bx, by, 32f, 32f, 7f, Pal.track)
-                    if (a.earned) ui.border(c, bx, by, 32f, 32f, 7f, 0xFFFFB800.toInt(), 2f)
+                    if (b != null) ui.bitmap(c, b, bx, by, bs, bs, 8f) else ui.round(c, bx, by, bs, bs, 8f, Pal.track)
+                    if (a.earned) ui.border(c, bx, by, bs, bs, 8f, 0xFFFFB800.toInt(), 2.5f)
                 }
-                ui.round(c, x + 12f, y + 94f, 20f, 18f, 9f, 0xFF6B7585.toInt())
-                ui.txt(c, "X", x + 22f, y + 107f, 11f, android.graphics.Color.WHITE, align = android.graphics.Paint.Align.CENTER)
-                ui.txt(c, "ver todas as conquistas", x + 38f, y + 108f, 12f, Pal.muted, bold = false)
+                val left = order.size - cols * rows
+                ui.round(c, x + 14f, y + h - 28f, 20f, 18f, 9f, 0xFF6B7585.toInt())
+                ui.txt(c, "X", x + 24f, y + h - 15f, 11f, Color.WHITE, align = android.graphics.Paint.Align.CENTER)
+                ui.txt(c, if (left > 0) "ver todas (+$left)" else "ver todas as conquistas", x + 40f, y + h - 14f, 12f, Pal.muted, weight = 700)
             }
         }
     }
 
-    private fun stat(c: Canvas, x: Float, y: Float, label: String, value: String) {
-        ui.card(c, x, y, 170f, 54f, 14f)
-        ui.txt(c, label, x + 12f, y + 20f, 10f, Pal.muted)
+    private fun stat(c: Canvas, x: Float, y: Float, w: Float, label: String, value: String) {
+        ui.card(c, x, y, w, 54f, 14f)
+        ui.txt(c, label, x + 12f, y + 20f, 10f, Pal.muted, spacing = 1f)
         ui.txt(c, value, x + 12f, y + 42f, 17f, Pal.text)
     }
 }

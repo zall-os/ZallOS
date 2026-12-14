@@ -65,6 +65,15 @@ body.dark .gbg{opacity:.36}
 body.dark .gbg2{opacity:.35}
 /* tela de cima sem a barra de hora (fica só na de baixo) */
 #top>.status{display:none}
+/* layout 2: capa maior à esquerda, nome grande + emulador + tempos ao lado, conquistas embaixo até o fim da tela */
+.gamehero{display:grid!important;grid-template-columns:250px 1fr;grid-template-rows:250px minmax(0,1fr);gap:16px 22px;padding:20px 22px 18px!important;inset:0!important}
+.gamehero>.cv{grid-column:1;grid-row:1}
+.gamehero>.covsrc{display:none}
+.gamehero>.info{grid-column:2;grid-row:1;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;min-width:0}
+/* o nome ocupa todo o espaço livre em cima; chips e tempos ficam alinhados com a base da capa */
+.gamehero>.info>.logo,.gamehero>.info>h1{flex:1;display:flex;flex-direction:column;justify-content:center;margin:0}
+.gamehero>.info h1{font-size:34px;line-height:1.05}
+.gamehero>.ach{grid-column:1/3;grid-row:2;min-height:0;overflow:hidden}
 #top{isolation:isolate}
 .covsrc{position:absolute;left:24px;bottom:14px;width:220px;text-align:center;font-size:11px;font-weight:800;color:var(--muted)}
 .pop{animation:pop .28s cubic-bezier(.3,1.6,.5,1)}
@@ -566,11 +575,11 @@ function gameTop(g,prev){
   let h='';
   /* fundo = arte do jogo (a capa, bem desfocada), cobrindo o quadriculado */
   h+=`<div class="gbgw"><div class="gbg2">${bgInner(g,2)}</div></div>`;
-  h+=`<div class="gamehero" style="--sc:${gs.c}">${coverHTML(g,p.c,220,'pop')}
+  h+=`<div class="gamehero" style="--sc:${gs.c}">${coverHTML(g,p.c,250,'pop')}
       <div class="covsrc">${ST.cov.done||ST.gset[key(g)]?src().n:'capa gerada (sem download)'}${ST.view==='games'?' · START troca':''}</div>
       <div class="info">${p.l>=0?logoHTML(g,p.l):`<h1>${g.t}</h1>`}<div class="chips"><span class="chip c">${gs.n}</span><span class="chip">${e.n}</span>${ST.favs.has(key(g))?'<span class="chip">★</span>':''}</div>
-      <div class="stats"><div class="stat"><small>Tempo jogado</small><b>${g.h} h</b></div><div class="stat"><small>Última vez</small><b>${lastTxt(g.last)}</b></div></div>
-      ${achBlock(g)}</div></div>`;
+      <div class="stats"><div class="stat"><small>Tempo jogado</small><b>${g.h} h</b></div><div class="stat"><small>Última vez</small><b>${lastTxt(g.last)}</b></div></div></div>
+      ${achBlock(g)}</div>`;
   return h;
 }
 function renderTop(){ renderTop0(); if(ST.boot)document.getElementById('top').insertAdjacentHTML('beforeend',bootTop()) }
@@ -809,6 +818,16 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-otab]'); i
   document.addEventListener('pointerup',()=>{ y0=null });
   document.addEventListener('click',e=>{ if(moved){ e.stopPropagation(); e.preventDefault(); moved=false } },true);
 })();
+
+/* nome do jogo do maior tamanho que couber no espaço ao lado da capa */
+function fitLogo(){ const el=document.querySelector('.gamehero>.info>.logo, .gamehero>.info>h1'); if(!el) return;
+  const box=el.parentElement, W=box.clientWidth-8, Hh=250-box.querySelector('.chips').offsetHeight-box.querySelector('.stats').offsetHeight-36;
+  const parts=el.querySelectorAll('span').length?[...el.querySelectorAll('span')]:[el];
+  const size=()=>{ const rs=parts.map(x=>{const r=document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect()});
+    const k=640/document.getElementById('top').getBoundingClientRect().width;
+    return [Math.max(...rs.map(r=>r.width))*k, (Math.max(...rs.map(r=>r.bottom))-Math.min(...rs.map(r=>r.top)))*k] };
+  let lo=18, hi=96; while(hi-lo>1){ const m=(lo+hi)>>1; el.style.fontSize=m+'px'; const [w,h]=size(); if(w<=W&&h<=Hh) lo=m; else hi=m } el.style.fontSize=lo+'px' }
+new MutationObserver(()=>requestAnimationFrame(fitLogo)).observe(document.getElementById('top'),{childList:true,subtree:false});
 </script>
 </body>
 </html>
