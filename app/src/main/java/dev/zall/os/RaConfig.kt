@@ -27,8 +27,12 @@ object RaConfig {
         for (core in CORES) {
             val f = File(File(dir, core), "$core.rmp")
             if (nintendo) { f.parentFile?.mkdirs()
+                // N64: o núcleo usa B do RetroPad como A do N64, Y como B, X como C-cima e A como C-baixo.
+                // Pelo nome: A → A, B → B, X → C-cima, Y → C-baixo
+                val n64 = core == "Mupen64Plus-Next" || core == "ParaLLEl N64"
+                val m = if (n64) listOf("a" to 1, "b" to 0, "x" to 8, "y" to 9) else listOf("a" to 0, "b" to 8, "x" to 1, "y" to 9)
                 f.writeText("input_libretro_device_p1 = \"1\"\ninput_remap_port_p1 = \"0\"\n" +
-                    "input_player1_btn_a = \"0\"\ninput_player1_btn_b = \"8\"\ninput_player1_btn_x = \"1\"\ninput_player1_btn_y = \"9\"\n")
+                    m.joinToString("") { (k, v) -> "input_player1_btn_$k = \"$v\"\n" })
             } else f.delete()
         }
     }
