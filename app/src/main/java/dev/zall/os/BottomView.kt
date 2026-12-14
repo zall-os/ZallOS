@@ -571,12 +571,13 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         }
         // botões grandes para o dedo
         val btns = mutableListOf<Triple<String, Int, () -> Unit>>()
-        if (isRa) {
+        // salvar/carregar/menu pela tela de baixo saíram: dependiam dos comandos de rede do RetroArch, que não respondiam
+        if (false) {
             btns += Triple("Salvar · slot ${app.slot}", 0xFF21B573.toInt()) { app.saveSlot() }
             btns += Triple("Carregar · slot ${app.slot}", 0xFF2F8CFF.toInt()) { app.loadSlot() }
             btns += Triple("Menu", 0xFF7B5CFF.toInt()) { app.raCommand("MENU_TOGGLE", "Menu do RetroArch") }
         }
-        btns += Triple(if (isRa) "Fechar jogo" else "Voltar ao ZallOS", 0xFFE04848.toInt()) { app.endPlay(quit = true) }
+        btns += Triple("Fechar jogo", 0xFFE04848.toInt()) { app.endPlay(quit = true) }
         val bw = (608f - (btns.size - 1) * 8f) / btns.size
         btns.forEachIndexed { i, (label, col, f) ->
             val x = 16f + i * (bw + 8f)
@@ -585,7 +586,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             hit(x, 106f, bw, 44f, f)
         }
         // abas: conquistas | saves (os saves só no RetroArch, que aceita comandos)
-        if (isRa) {
+        if (false) {   // aba de Saves desligada junto com os botões
             var tx = 16f
             listOf("🏆 Conquistas", "💾 Saves").forEachIndexed { i, t ->
                 val w = ui.width(t, 13f) + 26f; val on = i == app.playTab
