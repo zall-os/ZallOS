@@ -608,11 +608,16 @@ class App(val act: MainActivity) {
      * Fecha o RetroArch de vez. O QUIT nem sempre encerra o processo no Android; mas quando o RetroArch recebe
      * um pedido para abrir OUTRO jogo, ele se encerra sozinho (finish + exit). Usamos isso: só se ele ainda estiver aberto.
      */
-    private fun raKill(pkg: String, done: (() -> Unit)? = null) = Thread {
-        if (Saves.running()) {
+    private fun raKill(pkg: String, always: Boolean = false, done: (() -> Unit)? = null) = Thread {
+        val running = Saves.running()
+        if (running) {
             RaCmd.send("QUIT"); Thread.sleep(1200)
             // não manda mais "abrir outro jogo" (isso jogava o RetroArch na tela de baixo); usa o fechamento normal do sistema
-            if (Saves.running()) { act.runOnUiThread { act.closeApp(pkg) }; Thread.sleep(3000) }
+            Thread.sleep(300)
+        }
+        // mesmo depois do "sair" o processo do RetroArch fica vivo: força a parada sempre
+        if (running || always) {
+            act.runOnUiThread { act.closeApp(pkg) }; Thread.sleep(3000)
         }
         done?.let { act.runOnUiThread(it) }
     }.start()
@@ -624,7 +629,7 @@ class App(val act: MainActivity) {
         playing = null; mode = Mode.LIST
         store.finishSession()
         act.leavePlay()
-        if (raPkg != null && store.closeEmu) act.window.decorView.postDelayed({ raKill(raPkg) }, 600)
+        if (raPkg != null && store.closeEmu) act.window.decorView.postDelayed({ raKill(raPkg, always = true) }, 600)
         else if (quit && store.closeEmu) act.window.decorView.postDelayed({ closeOpen() }, 1500)
         redraw()
     }

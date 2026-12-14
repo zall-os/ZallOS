@@ -39,8 +39,8 @@ class Closer : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (target == null) return
         if (System.currentTimeMillis() > until) { finish(); return }
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != "com.android.settings") return
+        // a tela de Configurações abre na tela de cima: procura a janela dela em todas as telas, não só na que tem o foco
+        val root = settingsRoot() ?: return
         if (step == 0) {
             val btn = FORCE.asSequence().flatMap { root.findAccessibilityNodeInfosByText(it).asSequence() }.firstOrNull() ?: return
             if (!btn.isEnabled) { finish(); return }          // já estava parado
@@ -49,6 +49,12 @@ class Closer : AccessibilityService() {
             val ok = root.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull() ?: return
             if (click(ok)) { step = 2; root.postDelayedFinish() }
         }
+    }
+
+    private fun settingsRoot(): AccessibilityNodeInfo? {
+        rootInActiveWindow?.takeIf { it.packageName?.toString() == "com.android.settings" }?.let { return it }
+        val wins = if (android.os.Build.VERSION.SDK_INT >= 30) runCatching { getWindowsOnAllDisplays().let { m -> (0 until m.size()).flatMap { m.valueAt(it) } } }.getOrDefault(windows) else windows
+        return wins.mapNotNull { runCatching { it.root }.getOrNull() }.firstOrNull { it.packageName?.toString() == "com.android.settings" }
     }
 
     private fun AccessibilityNodeInfo.postDelayedFinish() { android.os.Handler(mainLooper).postDelayed({ finish() }, 350) }

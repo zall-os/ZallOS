@@ -407,10 +407,7 @@ class MainActivity : Activity() {
         Thread {
             if (Closer.root(pkg)) return@Thread
             runOnUiThread {
-                if (!Closer.available()) {
-                    app.say("O emulador ficou aberto · para fechar de verdade ligue Opções › Emuladores › Permitir fechar emuladores")
-                    return@runOnUiThread
-                }
+                if (!Closer.available()) { askClosePower(); return@runOnUiThread }
                 Closer.arm(pkg)
                 val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -421,7 +418,24 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    fun openAccessibility() { runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+    /** sem o poder de fechar apps: explica e já leva para a tela de liberar */
+    private var askedPowerAt = 0L
+    fun askClosePower() {
+        if (System.currentTimeMillis() - askedPowerAt < 60_000) return; askedPowerAt = System.currentTimeMillis()
+        AlertDialog.Builder(this).setTitle("O emulador ficou aberto")
+            .setMessage("Para o botão Fechar encerrar o emulador de verdade, o Android precisa liberar o serviço \"ZallOS\" em Acessibilidade.\n\n" +
+                "1. Toque em Liberar e ligue o ZallOS.\n2. Se o botão estiver cinza (\"configuração restrita\"): Configurações › Apps › ZallOS › ⋮ (canto de cima) › Permitir configurações restritas, e tente de novo.")
+            .setPositiveButton("Liberar") { _, _ -> openAccessibility() }
+            .setNegativeButton("Agora não", null).show()
+    }
+
+    fun openAccessibility() {
+        // direto na página do serviço do ZallOS, se o Android deixar
+        if (android.os.Build.VERSION.SDK_INT >= 33 && runCatching {
+                startActivity(Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                    .putExtra(Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName(this, Closer::class.java).flattenToString())); true }.getOrDefault(false)) return
+        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    }
 
     /** o emulador ainda está aberto? (pelo uso recente do sistema; se não der para saber, considera aberto) */
     fun isRunning(pkg: String): Boolean = true
