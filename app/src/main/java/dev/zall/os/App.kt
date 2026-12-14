@@ -124,39 +124,56 @@ class App(val act: MainActivity) {
         store.setupDone = true; mode = Mode.HOME; Sfx.play(Sfx.S.DONE); say(welcome())
     }
 
-    fun options(): List<Opt> {
-        val missing = Installer.missing(act, this).size
-        val o = mutableListOf(
+    /** abas das Opções (L/R ou toque troca de aba) */
+    val optTabs = listOf("Conta", "Conexão", "Capas", "Emuladores", "Visual", "Sistema")
+    var optTab = 0
+
+    fun options(): List<Opt> = when (optTabs[optTab]) {
+        "Conta" -> listOf(
             Opt("Nome do perfil", store.profileName.ifEmpty { "›" }) { act.askName() },
-            Opt("Refazer configuração inicial", "›") { step = 0; oi = 0; mode = Mode.SETUP },
-            Opt("Instalar emuladores", if (missing > 0) "faltam $missing ›" else "✓ prontos ›") { mode = Mode.EMUS; ei = 0 },
             Opt("Conta RetroAchievements", if (Cheevos.connected(store)) "✓ ${store.raUser}" else "não conectada ›") { act.askRetroAchievements() },
-            Opt("Capas, fundos e logos", if (Scraper.screenScraper(store)) "ScreenScraper" else "libretro (sem login)") { },
             Opt("Conta ScreenScraper", if (store.ssUser.isEmpty()) "opcional ›" else "✓ ${store.ssUser}") { act.askScreenScraper() },
             Opt("Chave SteamGridDB", if (store.sgdbKey.isEmpty()) "opcional ›" else "✓ conectada") { act.askSgdb() },
+        )
+        "Conexão" -> listOf(
+            Opt("Wi-Fi", if (act.online()) "✓ conectado ›" else "desconectado ›") { act.openWifi() },
+            Opt("Atualização do ZallOS", update?.let { "v${it.version} disponível ›" } ?: "v${BuildConfig.VERSION_NAME} · procurar ›") { update?.let { installUpdate(it) } ?: checkUpdate(manual = true) },
+        )
+        "Capas" -> listOf(
+            Opt("Fonte das imagens", listOfNotNull(if (Scraper.screenScraper(store)) "ScreenScraper" else "libretro", if (store.sgdbKey.isNotEmpty()) "SteamGridDB" else null).joinToString(" + ")) { },
             Opt("Baixar capas agora", covers ?: "›") { scrapeAll(force = true) },
             Opt("Baixar capas sozinho", if (store.autoScrape) "‹ Sim ›" else "‹ Não ›", true) { store.autoScrape = !store.autoScrape },
-            Opt("Wi-Fi", "›") { act.openWifi() },
-            Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓ ZallOS ›" else "›") { act.openHomeSettings() },
+        )
+        "Emuladores" -> {
+            val missing = Installer.missing(act, this).size
+            val o = mutableListOf(Opt("Instalar emuladores", if (missing > 0) "faltam $missing ›" else "✓ prontos ›") { mode = Mode.EMUS; ei = 0 })
+            for (s in Catalog.systems) {
+                if (s.emus.size < 2) continue
+                val cur = Launcher.emuFor(store, s) ?: continue
+                o += Opt("Emulador · ${s.short}", "‹ ${cur.name} ›", true) { d ->
+                    val ids = s.emus.filter { it in Catalog.emus }
+                    val i = (ids.indexOf(cur.id) + d + ids.size) % ids.size
+                    store.setEmu(s.id, ids[i])
+                }
+            }
+            o
+        }
+        "Visual" -> listOf(
+            Opt("Tema", if (store.dark) "‹ Escuro ›" else "‹ Claro ›", true) { store.dark = !store.dark; Pal.dark = store.dark },
             Opt("Sons", if (store.sounds) "‹ Sim ›" else "‹ Não ›", true) { store.sounds = !store.sounds; Sfx.enabled = store.sounds; Sfx.play(Sfx.S.OK) },
             Opt("Abertura ao ligar", if (store.bootSplash) "‹ Sim ›" else "‹ Não ›", true) { store.bootSplash = !store.bootSplash },
-            Opt("Atualização", update?.let { "v${it.version} disponível ›" } ?: "v${BuildConfig.VERSION_NAME} · procurar ›") { update?.let { installUpdate(it) } ?: checkUpdate(manual = true) },
-            Opt("Botões no ZallOS", if (store.swapAB) "‹ A embaixo ›" else "‹ A à direita ›", true) { store.swapAB = !store.swapAB },
-            Opt("Tema", if (store.dark) "‹ Escuro ›" else "‹ Claro ›", true) { store.dark = !store.dark; Pal.dark = store.dark },
             Opt("Inverter as telas", "›") { act.swapScreens() },
-            Opt("Procurar jogos de novo", if (scanning) "procurando…" else "›") { act.rescan() },
+            Opt("Visual de cada sistema", "START no sistema ›") { mode = Mode.HOME; say("No Início, escolha o sistema e aperte START") },
         )
-        for (s in Catalog.systems) {
-            if (s.emus.size < 2) continue
-            val cur = Launcher.emuFor(store, s) ?: continue
-            o += Opt("Emulador · ${s.short}", "‹ ${cur.name} ›", true) { d ->
-                val ids = s.emus.filter { it in Catalog.emus }
-                val i = (ids.indexOf(cur.id) + d + ids.size) % ids.size
-                store.setEmu(s.id, ids[i])
-            }
-        }
-        return o
+        else -> listOf(
+            Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓ ZallOS ›" else "›") { act.openHomeSettings() },
+            Opt("Botões no ZallOS", if (store.swapAB) "‹ A embaixo ›" else "‹ A à direita ›", true) { store.swapAB = !store.swapAB },
+            Opt("Procurar jogos de novo", if (scanning) "procurando…" else "›") { act.rescan() },
+            Opt("Refazer configuração inicial", "›") { step = 0; oi = 0; mode = Mode.SETUP },
+        )
     }
+
+    fun tapOptTab(i: Int) { optTab = i; oi = 0; redraw() }
 
     // ---------- botões (só os códigos padrão do Android; o ZallOS não mexe nos botões dos emuladores) ----------
     private fun role(code: Int): String? {
@@ -187,8 +204,8 @@ class App(val act: MainActivity) {
         when (r) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
             "A" -> confirm(); "B" -> back(); "Y" -> fav(); "START" -> start(); "X" -> if (mode == Mode.MEDIA) askSearch() else openAchievements()
-            "L" -> if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
-            "R" -> if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
+            "L" -> if (mode == Mode.OPTIONS) { optTab = (optTab + optTabs.size - 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
+            "R" -> if (mode == Mode.OPTIONS) { optTab = (optTab + 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
         }
         redraw(); return true
     }

@@ -43,7 +43,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.LIST, App.Mode.MEDIA, App.Mode.ACH -> app.game()?.let { game(c, it) } ?: banner(c)
             App.Mode.EMUS -> bannerOf(c, "Emuladores", "Baixados do GitHub e dos sites oficiais", 0xFF6B7585.toInt(), "opt")
             App.Mode.CFG -> if (app.cfgFrom == App.Mode.LIST) app.game()?.let { game(c, it) } ?: banner(c) else banner(c)
-            App.Mode.OPTIONS -> bannerOf(c, "Opções", "Emuladores · Contas · Capas · Sons", 0xFF6B7585.toInt(), "opt")
+            App.Mode.OPTIONS -> bannerOf(c, "Opções", "Conta · Conexão · Capas · Emuladores · Visual · Sistema", 0xFF6B7585.toInt(), "opt")
             App.Mode.HOME -> banner(c)
         }
         // listras do banner andam devagar (bem leve: 1 quadro a cada 80 ms só na tela inicial)

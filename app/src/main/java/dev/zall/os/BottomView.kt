@@ -90,7 +90,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.LIST -> listOf("A" to "Jogar", "X" to "Conquistas", "Y" to "Favorito", "START" to "Configurações")
             App.Mode.ACH -> listOf("B" to "Voltar", "▲▼" to "Página")
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> emptyList()
-            App.Mode.OPTIONS -> listOf("A" to "Selecionar", "B" to "Voltar")
+            App.Mode.OPTIONS -> listOf("A" to "Selecionar", "L/R" to "Aba", "B" to "Voltar")
             App.Mode.CFG -> listOf("A" to "Selecionar", "◀▶" to "Mudar", "B" to "Voltar")
             App.Mode.MEDIA -> listOf("A" to "Usar", "X" to "Buscar nome", "L/R" to "Aba", "B" to "Voltar")
             App.Mode.SETUP -> listOf("A" to "Selecionar", "B" to "Voltar")
@@ -143,21 +143,37 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     /** lista rolável com o item selecionado sempre visível */
+    // ---------- arrastar com o dedo: a lista rola livre até apertar um botão ----------
+    private var scrollY: Float? = null; private var scrollSel = -1; private var scrollMode: App.Mode? = null
+    private var lastOff = 0f; private var lastMax = 0f; private var lastSel = 0
+    private var downY = 0f; private var lastY = 0f; private var dragging = false; private var velocity = 0f
+
     private fun <T> rows(c: Canvas, items: List<T>, sel: Int, rowH: Float = 58f, top: Float = 86f, draw: (T, Float, Float, Boolean) -> Unit, tap: (Int) -> Unit) {
         val step = rowH + 8f
         val visible = ((H - 46f - top) / step).toInt().coerceAtLeast(1)
         val first = (sel - visible / 2).coerceIn(0, maxOf(0, items.size - visible))
+        // se mexeu pelos botões (ou trocou de tela), volta a seguir a seleção
+        if (scrollY != null && (sel != scrollSel || app.mode != scrollMode)) scrollY = null
+        val maxOff = maxOf(0f, items.size * step - 8f - (H - 46f - top))
+        val off = (scrollY ?: first * step).coerceIn(0f, maxOff)
+        lastOff = off; lastMax = maxOff; lastSel = sel
         c.save(); c.clipRect(0f, ui.s(top - 4f), width.toFloat(), ui.s(H - 46f))
-        for (i in first until minOf(items.size, first + visible + 1)) {
-            val y = top + (i - first) * step
+        for (i in items.indices) {
+            val y = top + i * step - off
+            if (y + rowH < top - 4f || y > H - 46f) continue
             val on = i == sel
             val x = if (on) 20f else 16f
             ui.card(c, x, y, 608f, rowH, 16f)
             draw(items[i], x, y, on)
             if (on) ui.border(c, x, y, 608f, rowH, 16f, Pal.accent)
-            hit(x, y, 608f, rowH) { tap(i) }
+            val hy = maxOf(y, top - 4f); val hb = minOf(y + rowH, H - 46f)
+            if (hb > hy) hit(x, hy, 608f, hb - hy) { tap(i) }
         }
         c.restore()
+        // embalo depois de soltar o dedo
+        if (!dragging && scrollY != null && kotlin.math.abs(velocity) > 0.5f) {
+            scrollY = (scrollY!! + velocity).coerceIn(0f, lastMax); velocity *= 0.9f; postInvalidateOnAnimation()
+        }
     }
 
     private fun list(c: Canvas) {
@@ -176,8 +192,17 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     private fun options(c: Canvas) {
-        header(c, "Opções", "", 0xFF6B7585.toInt(), "opt")
-        rows(c, app.options(), app.oi, draw = { o, x, y, _ ->
+        header(c, "Opções", "L/R troca de aba", 0xFF6B7585.toInt(), "opt")
+        // abas por assunto
+        var tx = 16f
+        app.optTabs.forEachIndexed { i, t ->
+            val w = ui.width(t, 13f) + 24f; val on = i == app.optTab
+            if (on) ui.round(c, tx, 84f, w, 30f, 15f, Pal.accent) else ui.card(c, tx, 84f, w, 30f, 15f)
+            ui.txt(c, t, tx + w / 2, 104f, 13f, if (on) Color.WHITE else Pal.text, align = Paint.Align.CENTER)
+            hit(tx, 84f, w, 30f) { app.tapOptTab(i) }
+            tx += w + 6f
+        }
+        rows(c, app.options(), app.oi, top = 124f, draw = { o, x, y, _ ->
             ui.txt(c, o.label, x + 16f, y + 36f, 15f, Pal.text, maxW = 300f)
             ui.txt(c, o.value, x + 592f, y + 36f, 13f, if (o.value.startsWith("✓")) 0xFF21A35E.toInt() else Pal.muted, maxW = 280f, align = Paint.Align.RIGHT)
         }, tap = app::tapOption)
@@ -323,9 +348,24 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.action == MotionEvent.ACTION_UP) {
-            hits.lastOrNull { it.first.contains(e.x, e.y) }?.let { Sfx.play(Sfx.S.MOVE); it.second.invoke() }
-            app.redraw()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downY = e.y; lastY = e.y; dragging = false; velocity = 0f }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && kotlin.math.abs(e.y - downY) > 10f * ui.u) {
+                    dragging = true; scrollY = lastOff; scrollSel = lastSel; scrollMode = app.mode
+                }
+                if (dragging) {
+                    val d = (e.y - lastY) / ui.u
+                    scrollY = ((scrollY ?: lastOff) - d).coerceIn(0f, lastMax); velocity = -d
+                    lastY = e.y; invalidate()
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!dragging) hits.lastOrNull { it.first.contains(e.x, e.y) }?.let { Sfx.play(Sfx.S.MOVE); it.second.invoke() }
+                dragging = false
+                app.redraw()
+            }
+            MotionEvent.ACTION_CANCEL -> { dragging = false; velocity = 0f }
         }
         return true
     }
