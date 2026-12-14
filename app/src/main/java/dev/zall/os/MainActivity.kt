@@ -46,6 +46,10 @@ class MainActivity : Activity() {
         app.views += listOf(topView, bottomView)
         layoutScreens()
         installReceiver = Installer.register(this) { msg -> app.installed(msg) }
+        // ligou/tirou da tomada: atualiza a bateria na hora
+        runCatching { registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) { bottomView.statusAt = 0L; bottomView.invalidate() }
+        }, android.content.IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) }) }
         if (!hasStorage()) askStorage() else rescan()
         // procura atualização uma vez por dia
         if (System.currentTimeMillis() - app.store.lastUpdateCheck > 86_400_000L && online()) app.checkUpdate(manual = false)

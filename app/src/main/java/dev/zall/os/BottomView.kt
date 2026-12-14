@@ -66,7 +66,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         hints(c)
     }
 
-    private var batt = -1 to false; private var wifi = -1; private var statusAt = 0L
+    private var batt = -1 to false; private var wifi = -1; var statusAt = 0L
 
     /** barra de cima da tela de baixo: logo · Wi‑Fi · bateria · hora · foto do RetroAchievements */
     private fun statusBar(c: Canvas) {
@@ -82,7 +82,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.border(c, bx, 7f, bw, 16f, 4.5f, Pal.text, 1.8f)
             val col = when { chg -> 0xFF21B573.toInt(); lvl <= 15 -> 0xFFE04848.toInt(); lvl <= 30 -> 0xFFF2B316.toInt(); else -> 0xFF21B573.toInt() }
             ui.round(c, bx + 3f, 10f, (bw - 6f) * lvl / 100f, 10f, 2.5f, col)
-            if (chg) ui.txt(c, "⚡", bx + bw / 2, 20f, 11f, Pal.text, align = Paint.Align.CENTER)
+            if (chg) bolt(c, bx + bw / 2, 15f)
             ui.txt(c, "$lvl%", bx + bw + 8f, 20f, 12f, Pal.muted, weight = 800)
         }
         var x = 626f
@@ -205,6 +205,20 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val out = smoothScale(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1))
         if (symCache.size > 120) symCache.clear()
         symCache[key] = out; return out
+    }
+
+    /** raio de carregando, desenhado (o emoji nem sempre aparece): amarelo com contorno escuro */
+    private val boltPath = android.graphics.Path()
+    private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun bolt(c: Canvas, cx: Float, cy: Float) {
+        val pts = floatArrayOf(1.5f, -8f, -5f, 1f, -0.5f, 1f, -1.5f, 8f, 5f, -1f, 0.5f, -1f)
+        boltPath.reset()
+        for (i in pts.indices step 2) { val x = ui.s(cx + pts[i]); val y = ui.s(cy + pts[i + 1]); if (i == 0) boltPath.moveTo(x, y) else boltPath.lineTo(x, y) }
+        boltPath.close()
+        boltPaint.style = Paint.Style.STROKE; boltPaint.strokeWidth = ui.s(2.2f); boltPaint.strokeJoin = Paint.Join.ROUND; boltPaint.color = 0xFF1B1F27.toInt()
+        c.drawPath(boltPath, boltPaint)
+        boltPaint.style = Paint.Style.FILL; boltPaint.color = 0xFFFFD23F.toInt()
+        c.drawPath(boltPath, boltPaint)
     }
 
     private fun sysSquare(c: Canvas, t: App.Tile, x: Float, y: Float, size: Float, selected: Boolean = true) {
