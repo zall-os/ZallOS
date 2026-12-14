@@ -10,7 +10,15 @@ object Launcher {
 
     var appCtx: Context? = null
     /** emulador do sistema: o escolhido; senão o primeiro da lista que está instalado; senão o primeiro da lista */
+    private val emuMemo = HashMap<String, Pair<Long, Emu?>>(); private var emuRev = -1
+    /** guardado por 5 s: conferir o que está instalado consulta o sistema, caro demais para cada quadro */
     fun emuFor(store: Store, sys: Sys): Emu? {
+        if (emuRev != store.rev) { emuRev = store.rev; emuMemo.clear() }
+        emuMemo[sys.id]?.let { if (System.currentTimeMillis() - it.first < 5000) return it.second }
+        return emuForRaw(store, sys).also { emuMemo[sys.id] = System.currentTimeMillis() to it }
+    }
+    fun forgetEmu() = emuMemo.clear()
+    private fun emuForRaw(store: Store, sys: Sys): Emu? {
         store.emuFor(sys.id)?.let { Catalog.emus[it] }?.let { return it }
         val list = sys.emus.mapNotNull { Catalog.emus[it] }
         val ctx = appCtx ?: return list.firstOrNull()

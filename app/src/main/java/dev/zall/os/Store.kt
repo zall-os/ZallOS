@@ -6,6 +6,10 @@ import java.io.File
 /** Tudo que o ZallOS guarda: favoritos, recentes, tempo jogado, emulador por sistema, botões e preferências. */
 class Store(ctx: Context) {
     private val p = ctx.getSharedPreferences("zallos", Context.MODE_PRIVATE)
+    /** muda a cada preferência gravada: as listas guardadas na memória sabem quando refazer */
+    @Volatile var rev = 0; private set
+    private val onChange = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> rev++ }
+    init { p.registerOnSharedPreferenceChangeListener(onChange) }
 
     fun isFav(k: String) = p.getStringSet("favs", emptySet())!!.contains(k)
     fun toggleFav(k: String) {

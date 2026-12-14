@@ -35,11 +35,25 @@ class App(val act: MainActivity) {
 
     // ---------- dados ----------
     fun all() = games.values.flatten()
-    fun tiles(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, store.sysColor(it.id, it.color)) } +
+    // listas guardadas por um instante: o desenho pede várias vezes por quadro (antes recalculava tudo, com leituras de preferências)
+    private var tilesMemo: Pair<Long, List<Tile>>? = null
+    private val listMemo = HashMap<String, Pair<Long, List<Game>>>()
+    private var memoGames: Any? = null
+    fun forgetLists() { tilesMemo = null; listMemo.clear() }
+    private var memoRev = -1
+    private fun memoOk(at: Long): Boolean {
+        if (memoRev != store.rev) { memoRev = store.rev; tilesMemo = null; listMemo.clear(); return false }
+        return memoGames === games && System.currentTimeMillis() - at < 1500
+    }
+    fun tiles(): List<Tile> { tilesMemo?.let { if (memoOk(it.first)) return it.second }
+        return tilesRaw().also { memoGames = games; tilesMemo = System.currentTimeMillis() to it } }
+    private fun tilesRaw(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, store.sysColor(it.id, it.color)) } +
         listOf(Tile("rec", "Recentes", "⟲", 0xFF20A4B8.toInt()), Tile("fav", "Favoritos", "★", 0xFFFFB800.toInt()),
             Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("free", "Jogos grátis", "🎁", 0xFFFA5C5C.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
     fun tile() = tiles().getOrNull(si)
-    fun list(id: String): List<Game> = when (id) {
+    fun list(id: String): List<Game> { listMemo[id]?.let { if (memoOk(it.first)) return it.second }
+        return listRaw(id).also { memoGames = games; listMemo[id] = System.currentTimeMillis() to it } }
+    private fun listRaw(id: String): List<Game> = when (id) {
         "rec" -> store.recent().mapNotNull { k -> all().firstOrNull { it.key == k } }
         "fav" -> all().filter { store.isFav(it.key) }
         else -> games[id] ?: emptyList()
@@ -401,7 +415,12 @@ class App(val act: MainActivity) {
         redraw()
     }
 
+    /** última vez que a seleção andou: a tela de cima segura as animações enquanto você passa pelos itens */
+    @Volatile var lastMoveAt = 0L
+    fun moving() = System.currentTimeMillis() - lastMoveAt < 450
+
     fun move(dx: Int, dy: Int) {
+        lastMoveAt = System.currentTimeMillis()
         when (mode) {
             Mode.HOME -> { val n = tiles().size; val i = si + dx + dy * (if (store.homeStyle == "carousel") 1 else 6); if (i in 0 until n) si = i }
             Mode.LIST -> { val n = tile()?.let { list(it.id).size } ?: 0; if (n > 0) gi = (gi + dy + dx * 5).coerceIn(0, n - 1) }

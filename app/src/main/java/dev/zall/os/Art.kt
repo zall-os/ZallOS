@@ -17,7 +17,13 @@ object Art {
     // ---------- imagens grandes carregam fora da tela: a lista não engasga ao passar pelos jogos ----------
     /** chamado quando uma imagem termina de carregar (o MainActivity redesenha as telas) */
     @Volatile var onLoaded: (() -> Unit)? = null
-    private val worker = java.util.concurrent.Executors.newFixedThreadPool(2) { r -> Thread(r, "art").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
+    /**
+     * 3 ajudantes, e o pedido mais novo é atendido primeiro (pilha): passando rápido pela lista, a capa/logo do jogo
+     * em que você parou carrega na hora, em vez de esperar as dos jogos por onde você só passou.
+     */
+    private val worker = java.util.concurrent.ThreadPoolExecutor(3, 3, 30, java.util.concurrent.TimeUnit.SECONDS,
+        object : java.util.concurrent.LinkedBlockingDeque<Runnable>() { override fun offer(e: Runnable) = offerFirst(e) }
+    ) { r -> Thread(r, "art").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
     private val pending: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
     private fun later(key: String, load: () -> Bitmap?): Bitmap? {

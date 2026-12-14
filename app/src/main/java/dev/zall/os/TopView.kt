@@ -48,7 +48,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.HOME -> banner(c)
         }
         // listras do banner andam devagar (bem leve: 1 quadro a cada 80 ms só na tela inicial)
-        if (app.mode == App.Mode.HOME || app.mode == App.Mode.SETUP || app.mode == App.Mode.CFG) postInvalidateDelayed(100)
+        if (app.mode == App.Mode.HOME || app.mode == App.Mode.SETUP || app.mode == App.Mode.CFG) postInvalidateDelayed(if (app.moving()) 500 else 100)
     }
 
     private fun banner(c: Canvas) {
@@ -77,11 +77,21 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
                 Art.media(g, Scraper.Kind.COVER, (170 * ui.u).toInt())?.let { b ->
                     ui.bitmap(c, b, 446f, 30f, 170f, 170f, 20f, cover = true); ui.border(c, 446f, 30f, 170f, 170f, 20f, Pal.ink, 3f) }
             } ?: Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
-            else -> Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
+            else -> sysArt(art)?.let { b -> c.drawBitmap(b, ui.s(436f + (190f - b.width / ui.u) / 2), ui.s(36f + (190f - b.height / ui.u) / 2), logoPaint) }
         }
         // igual ao protótipo: título 50 px peso 900 (quebra em 2 linhas), subtítulo 15 px peso 800
         ui.wrapUp(c, title, 26f, 178f, 50f, Color.WHITE, 410f, 47.5f)
         ui.txt(c, sub, 26f, 205f, 15f, 0xEEFFFFFF.toInt(), maxW = 410f)
+    }
+
+    /** símbolo do sistema no banner já no tamanho da tela (reduzir a cada quadro custava caro) */
+    private val sysArtCache = HashMap<String, android.graphics.Bitmap>()
+    private fun sysArt(id: String): android.graphics.Bitmap? {
+        val px = ui.s(190f).toInt(); val key = "$id:$px"
+        sysArtCache[key]?.let { return it }
+        val b = Art.system(context, id) ?: return null
+        val k = minOf(px.toFloat() / b.width, px.toFloat() / b.height)
+        return smoothScale(b, maxOf(1, (b.width * k).toInt()), maxOf(1, (b.height * k).toInt())).also { if (sysArtCache.size > 40) sysArtCache.clear(); sysArtCache[key] = it }
     }
 
     private fun thumb(c: Canvas, g: Game, x: Float, y: Float, size: Float) {
@@ -125,7 +135,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             val fitted = logoFit?.takeIf { logoSrc === logo && it.width == tw && it.height == th }
                 ?: smoothScale(logo, tw, th).also { logoFit = it; logoSrc = logo }
             c.drawBitmap(fitted, ui.s(x) + (ui.s(w) - tw) / 2, ui.s(18f + dy) + (ui.s(148f) - th) / 2, logoPaint)
-            postInvalidateDelayed(40)
+            postInvalidateDelayed(if (app.moving()) 500 else 66)   // logo balançando a ~15 quadros/s; parada enquanto você navega
         } else {
             // sem logo: o nome o maior possível ocupando o espaço ao lado da capa (até 2 linhas)
             fun split(size: Float): Pair<String, String> {
