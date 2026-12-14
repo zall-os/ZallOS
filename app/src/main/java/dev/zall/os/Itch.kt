@@ -63,9 +63,13 @@ object Itch {
     /** (página, título) dos jogos achados na busca do itch.io */
     private fun search(title: String): List<Pair<String, String>> {
         val html = text("https://itch.io/search?q=" + URLEncoder.encode(title, "UTF-8"))
-        return Regex("class=\"title game_link\"[^>]*href=\"(https://[a-z0-9-]+\\.itch\\.io/[a-z0-9-]+)\"[^>]*>([^<]*)").findAll(html)
-            .map { it.groupValues[1] to android.text.Html.fromHtml(it.groupValues[2], 0).toString().trim() }
-            .filter { !it.second.contains("OST", false) && !it.second.contains("soundtrack", true) }.distinctBy { it.first }.take(12).toList()
+        // cada resultado é um "game_cell": o link fica na capa e o título num <a> sem link (formato atual do itch.io)
+        return html.split(Regex("class=\"game_cell[ \"]")).drop(1).mapNotNull { cell ->
+            val href = Regex("href=\"(https://[a-z0-9-]+\\.itch\\.io/[a-z0-9-]+)\"").find(cell)?.groupValues?.get(1) ?: return@mapNotNull null
+            val t = Regex("class=\"title game_link\"[^>]*>([^<]+)<").find(cell)?.groupValues?.get(1)
+                ?: href.substringAfterLast('/').replace('-', ' ')
+            href to android.text.Html.fromHtml(t, 0).toString().trim()
+        }.filter { !it.second.contains("OST") && !it.second.contains("soundtrack", true) }.distinctBy { it.first }.take(12)
     }
 
     /** semelhança de títulos: fração das palavras do nome do jogo que aparecem no título achado (0..1) */
@@ -125,6 +129,13 @@ object Itch {
         }
         return fallback?.let { Result(save(s, roots, it.first, it.second), false) }
     }
+
+    /** página do jogo no GameBrew (wiki de homebrew). Os arquivos de lá só baixam pelo navegador: aqui só achamos a página */
+    fun gamebrewPage(title: String): String? = runCatching {
+        val arr = org.json.JSONArray(text("https://www.gamebrew.org/api.php?action=opensearch&limit=5&format=json&search=" + URLEncoder.encode(title, "UTF-8")))
+        val names = arr.getJSONArray(1); val urls = arr.getJSONArray(3)
+        (0 until names.length()).firstOrNull { similar(title, names.getString(it)) >= 0.6f }?.let { urls.getString(it) }
+    }.getOrNull()
 
     /** Homebrew Hub (hh.gbdev.io): banco aberto de homebrew com o arquivo do jogo para baixar direto */
     private fun hub(s: Sys, g: Library.RaGame, base: String, roots: List<File>, progress: (String) -> Unit): Result? {

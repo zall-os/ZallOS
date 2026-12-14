@@ -79,12 +79,38 @@ object Library {
     /** procura em Download um arquivo deste jogo (pelo hash) e move para Roms/<pasta do sistema>; devolve o arquivo novo */
     fun importDownloaded(s: Sys, g: RaGame, roots: List<File>): File? {
         val dl = File(android.os.Environment.getExternalStorageDirectory(), "Download")
-        val files = dl.walkTopDown().maxDepth(2).filter { it.isFile && (it.extension.lowercase() in s.exts || it.extension.equals("zip", true)) && it.length() < 96L * 1024 * 1024 }
+        val arch = setOf("zip", "rar", "7z")
+        val files = dl.walkTopDown().maxDepth(2).filter { it.isFile && (it.extension.lowercase() in s.exts || it.extension.lowercase() in arch) && it.length() < 96L * 1024 * 1024 }
+            .sortedByDescending { it.lastModified() }.toList()
+        val root = roots.firstOrNull { it.exists() } ?: roots.firstOrNull() ?: return null
+        val dir = File(root, s.folders.first()).apply { mkdirs() }
+        fun norm(x: String) = x.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val title = norm(g.title.substringBefore(" ("))
         for (f in files) {
+            val ext = f.extension.lowercase()
+            if (ext == "zip") {
+                // abre o zip e procura a ROM certa pelo hash
+                java.util.zip.ZipFile(f).use { z ->
+                    for (e in z.entries()) {
+                        val n = e.name.substringAfterLast('/')
+                        if (e.isDirectory || n.substringAfterLast('.', "").lowercase() !in s.exts) continue
+                        val bytes = z.getInputStream(e).use { it.readBytes() }
+                        if (Cheevos.hashBytes(s.id, bytes)?.lowercase() in g.hashes) { val d = File(dir, n); d.writeBytes(bytes); f.delete(); return d }
+                    }
+                }
+                continue
+            }
+            if (ext in arch) {
+                // .rar/.7z: o Android não abre; o SeedlessDS (DS) lê direto. Vai pelo nome do arquivo
+                val words = g.title.substringBefore(" (").lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it != "the" && it != "and" }
+                if (s.id == "nds" && words.isNotEmpty() && words.all { norm(f.nameWithoutExtension).contains(it) }) {
+                    val d = File(dir, f.name); if (!f.renameTo(d)) { f.copyTo(d, true); f.delete() }; return d
+                }
+                continue
+            }
             val h = Cheevos.hash(Game(f.nameWithoutExtension, f.path, s.id)) ?: continue
             if (h !in g.hashes) continue
-            val root = roots.firstOrNull { it.exists() } ?: roots.firstOrNull() ?: return null
-            val dest = File(File(root, s.folders.first()), f.name).apply { parentFile?.mkdirs() }
+            val dest = File(dir, f.name)
             if (!f.renameTo(dest)) { f.copyTo(dest, overwrite = true); f.delete() }
             return dest
         }

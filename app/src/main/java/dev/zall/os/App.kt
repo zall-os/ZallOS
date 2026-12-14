@@ -224,7 +224,7 @@ class App(val act: MainActivity) {
     fun libGame() = libList().getOrNull(li)
     fun libVersions(): List<Library.Version> = libGame()?.let { Library.cachedVersions(it.id) } ?: emptyList()
     /** ações extras no topo da tela de versões de um jogo grátis */
-    fun libActions(): List<String> = if (libGame()?.homebrew == true) listOf("Baixar para o console", "Abrir a página no itch.io", "Página no RetroAchievements", "Já baixei: trazer da pasta Download") else emptyList()
+    fun libActions(): List<String> = if (libGame()?.homebrew == true) listOf("Baixar para o console", "Abrir a página do jogo", "Página no RetroAchievements", "Já baixei: trazer da pasta Download") else emptyList()
     fun libRows(): List<Any> = libActions() + libVersions()
 
     /** libFree: a pasta "Jogos grátis" usa a mesma tela da Biblioteca, mas só com os homebrew e visual próprio */
@@ -316,7 +316,7 @@ class App(val act: MainActivity) {
                         libLoading = null; busy = null
                         val res = r.getOrNull()
                         when {
-                            res == null -> { Sfx.play(Sfx.S.ERROR); say(if (r.isFailure) "Falha ao baixar: ${r.exceptionOrNull()?.message}" else "Não achei este jogo grátis no itch.io · tente \"Abrir a página\"") }
+                            res == null -> { Sfx.play(Sfx.S.ERROR); say(if (r.isFailure) "Falha ao baixar: ${r.exceptionOrNull()?.message}" else "Não achei para baixar direto · use \"Abrir a página do jogo\" e depois \"Já baixei\"") }
                             res.accepted -> { Sfx.play(Sfx.S.DONE); say("Pronto ✓ ${res.file.name} está em ${s.short}, com conquistas") }
                             else -> { Sfx.play(Sfx.S.DONE); say("Baixado ✓ ${res.file.name}, mas não é a versão aceita: as conquistas podem não funcionar") }
                         }
@@ -325,7 +325,10 @@ class App(val act: MainActivity) {
                     }
                 }.start()
             }
-            1 -> act.openUrl("https://itch.io/search?q=" + java.net.URLEncoder.encode(g.title.substringBefore(" ("), "UTF-8"))
+            // página do jogo: o GameBrew (wiki de homebrew) quando tiver, senão a busca do itch.io
+            1 -> Thread { val t = g.title.substringBefore(" (")
+                val url = Itch.gamebrewPage(t) ?: "https://itch.io/search?q=" + java.net.URLEncoder.encode(t, "UTF-8")
+                act.runOnUiThread { act.openUrl(url); if (url.contains("gamebrew")) say("Baixe no navegador; depois use \"Já baixei\"") } }.start()
             2 -> act.openUrl("https://retroachievements.org/game/${g.id}")
             else -> {
                 libLoading = "Procurando ${g.title} na pasta Download…"; redraw()
