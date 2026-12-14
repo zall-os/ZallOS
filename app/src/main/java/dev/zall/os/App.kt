@@ -531,7 +531,7 @@ class App(val act: MainActivity) {
     private fun startLaunch(g: Game, e: Emu?) {
         // primeira vez no RetroArch sem login de jogo: pede a senha uma vez (dá para pular)
         if (e?.core != null && store.raManaged && store.raUser.isNotEmpty() && store.raToken.isEmpty() && !store.flag("ra_login_asked")) {
-            store.setFlag("ra_login_asked"); act.askRaGameLogin { startLaunch(g, e) }; return
+            store.setFlag("ra_login_asked"); act.askRaGameLogin(then = { startLaunch(g, e) }); return
         }
         val o = openPkg
         if (o != null && !store.closeEmu && act.isRunning(o)) {
