@@ -294,6 +294,26 @@ class MainActivity : Activity() {
         }
     }
 
+    /** liga as conquistas dentro do RetroArch: pede a senha uma vez, troca por um token e esquece a senha */
+    fun askRaGameLogin(then: (() -> Unit)? = null) {
+        if (app.store.raUser.isEmpty()) { askRetroAchievements(); return }
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val pw = EditText(this).apply { hint = "senha do RetroAchievements"; setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0); addView(pw, LinearLayout.LayoutParams(-1, -2)) }
+        AlertDialog.Builder(this).setTitle("Conquistas dentro do jogo")
+            .setMessage("Para o RetroArch desbloquear as conquistas enquanto você joga, entre uma vez como ${app.store.raUser}. A senha não é guardada: o ZallOS só guarda o token de acesso que o RetroAchievements devolve.")
+            .setView(box)
+            .setPositiveButton("Entrar") { _, _ ->
+                val p = pw.text.toString(); if (p.isEmpty()) { then?.invoke(); return@setPositiveButton }
+                app.busy = "Entrando no RetroAchievements…"; app.redraw()
+                Thread { val err = Cheevos.gameLogin(app.store, p)
+                    runOnUiThread { app.busy = null; app.say(err ?: "Conquistas ligadas no RetroArch ✓"); app.redraw(); then?.invoke() } }.start()
+            }
+            .setNegativeButton("Agora não") { _, _ -> then?.invoke() }
+            .show()
+    }
+
     /** busca manual de capas: nome do jogo + site */
     fun askMediaSearch(term: String, sites: List<Scraper.Site>, last: String, go: (String, Scraper.Site) -> Unit) {
         val pad = (16 * resources.displayMetrics.density).toInt()
@@ -324,7 +344,7 @@ class MainActivity : Activity() {
             if (Closer.root(pkg)) return@Thread
             runOnUiThread {
                 if (!Closer.available()) {
-                    if (!app.store.flag("closer_tip")) { app.store.setFlag("closer_tip"); app.say("Para fechar o emulador de verdade: Opções › Emuladores › Permitir fechar emuladores") }
+                    app.say("O emulador ficou aberto · para fechar de verdade ligue Opções › Emuladores › Permitir fechar emuladores")
                     return@runOnUiThread
                 }
                 Closer.arm(pkg)

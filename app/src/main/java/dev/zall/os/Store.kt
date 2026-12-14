@@ -55,6 +55,8 @@ class Store(ctx: Context) {
     fun slotCount(k: String) = p.getInt("slots_$k", 4)
     fun setSlotCount(k: String, n: Int) = p.edit().putInt("slots_$k", n).apply()
     /** RetroArch com a configuração do ZallOS (botões Nintendo, comandos de rede) */
+    /** token de jogo do RetroAchievements (vem do login com senha; a senha não é guardada) */
+    var raToken: String get() = p.getString("ra_token", "") ?: ""; set(v) = p.edit().putString("ra_token", v).apply()
     var raManaged: Boolean get() = p.getBoolean("ra_managed", true); set(v) = p.edit().putBoolean("ra_managed", v).apply()
     var raNintendo: Boolean get() = p.getBoolean("ra_nintendo", true); set(v) = p.edit().putBoolean("ra_nintendo", v).apply()
     var listStyle: String get() = p.getString("list_style", "list") ?: "list"; set(v) = p.edit().putString("list_style", v).apply()

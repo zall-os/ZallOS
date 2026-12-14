@@ -41,6 +41,10 @@ object RaConfig {
             "cheevos_hardcore_mode_enable" to "false",
         )
         if (store.raUser.isNotEmpty()) want["cheevos_username"] = store.raUser
+        // entra sozinho com o token (sem senha no arquivo)
+        if (store.raToken.isNotEmpty()) { want["cheevos_token"] = store.raToken; want["cheevos_password"] = "" }
+        // fechar pela tela de baixo: sai na hora, sem pedir confirmação
+        want["quit_press_twice"] = "false"; want["confirm_quit"] = "false"; want["quit_on_close_content"] = "1"
         want.putAll(buttons(store.raNintendo))
         val lines = if (f.isFile) f.readLines().toMutableList() else mutableListOf()
         val seen = HashSet<String>()

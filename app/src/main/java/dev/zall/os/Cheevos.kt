@@ -184,6 +184,20 @@ object Cheevos {
     }.getOrNull()
 
     /** hash dos bytes da ROM pelas regras do rcheevos (o mesmo usado para conferir o patch aplicado) */
+    /** login de jogo (o mesmo do RetroArch): troca a senha por um token, que vai para a configuração do RetroArch */
+    fun gameLogin(store: Store, password: String): String? = runCatching {
+        val c = (java.net.URL("https://retroachievements.org/dorequest.php").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"; doOutput = true; connectTimeout = 15_000; readTimeout = 20_000
+            setRequestProperty("User-Agent", "ZallOS/" + BuildConfig.VERSION_NAME)
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        }
+        c.outputStream.use { it.write(("r=login2&u=" + java.net.URLEncoder.encode(store.raUser, "UTF-8") + "&p=" + java.net.URLEncoder.encode(password, "UTF-8")).toByteArray()) }
+        val body = (if (c.responseCode in 200..299) c.inputStream else c.errorStream).bufferedReader().use { it.readText() }
+        val j = org.json.JSONObject(body)
+        if (!j.optBoolean("Success")) return j.optString("Error", "Usuário ou senha errados")
+        store.raToken = j.optString("Token"); null
+    }.getOrElse { "Falha ao entrar: ${it.message}" }
+
     fun hashBytes(sys: String, bytes: ByteArray): String? = runCatching {
         when (sys) {
             "nes" -> md5(if (bytes.size > 16 && bytes[0] == 'N'.code.toByte() && bytes[1] == 'E'.code.toByte() && bytes[3] == 0x1A.toByte()) bytes.copyOfRange(16, bytes.size) else bytes)

@@ -133,6 +133,7 @@ class App(val act: MainActivity) {
         "Conta" -> listOf(
             Opt("Nome do perfil", store.profileName.ifEmpty { "›" }) { act.askName() },
             Opt("Conta RetroAchievements", if (Cheevos.connected(store)) "✓ ${store.raUser}" else "não conectada ›") { act.askRetroAchievements() },
+            Opt("Conquistas dentro do jogo (RetroArch)", if (store.raToken.isNotEmpty()) "✓ ligadas" else "entrar ›") { act.askRaGameLogin() },
             Opt("Conta ScreenScraper", if (store.ssUser.isEmpty()) "opcional ›" else "✓ ${store.ssUser}") { act.askScreenScraper() },
             Opt("Chave SteamGridDB", if (store.sgdbKey.isEmpty()) "opcional ›" else "✓ conectada") { act.askSgdb() },
         )
@@ -528,6 +529,10 @@ class App(val act: MainActivity) {
     fun closeOpen() { openPkg?.let { act.closeApp(it) }; openPkg = null }
 
     private fun startLaunch(g: Game, e: Emu?) {
+        // primeira vez no RetroArch sem login de jogo: pede a senha uma vez (dá para pular)
+        if (e?.core != null && store.raManaged && store.raUser.isNotEmpty() && store.raToken.isEmpty() && !store.flag("ra_login_asked")) {
+            store.setFlag("ra_login_asked"); act.askRaGameLogin { startLaunch(g, e) }; return
+        }
         val o = openPkg
         if (o != null && !store.closeEmu && act.isRunning(o)) {
             act.askCloseOpen(o) { close -> if (close) closeOpen() else openPkg = null; reallyLaunch(g, e) }
@@ -561,7 +566,7 @@ class App(val act: MainActivity) {
     /** jogo fechado (botão na tela de baixo, ou o RetroArch parou de responder) */
     fun endPlay(quit: Boolean) {
         if (mode != Mode.PLAY) return
-        if (quit && playEmu?.id?.startsWith("ra_") == true) RaCmd.send("QUIT")
+        if (quit && playEmu?.id?.startsWith("ra_") == true) { RaCmd.send("QUIT"); act.window.decorView.postDelayed({ RaCmd.send("QUIT") }, 300) }
         playing = null; mode = Mode.LIST
         store.finishSession()
         act.leavePlay()
