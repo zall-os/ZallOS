@@ -115,6 +115,15 @@ class MainActivity : Activity() {
     fun bringFront() { runCatching { startActivity(android.content.Intent(this, MainActivity::class.java)
         .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
+    /** abre a tela inicial original do aparelho (a que tem a lista de apps abertos) */
+    fun androidHome() {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val other = packageManager.queryIntentActivities(i, 0).firstOrNull { it.activityInfo.packageName != packageName }
+        if (other == null) { app.say("Não achei outra tela inicial no aparelho"); return }
+        runCatching { startActivity(Intent(i).setClassName(other.activityInfo.packageName, other.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { app.say("Não consegui abrir: ${it.message}") }
+    }
+
     fun leavePlay() {
         watcher?.interrupt(); watcher = null
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)

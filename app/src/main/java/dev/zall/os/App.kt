@@ -179,6 +179,8 @@ class App(val act: MainActivity) {
             Opt("Visual de cada sistema", "X no sistema ›") { mode = Mode.HOME; say("No Início, escolha o sistema e aperte X") },
         )
         else -> listOf(
+            Opt("Ver apps abertos", "›") { recents() },
+            Opt("Ir para a tela do Android", "›") { act.androidHome() },
             Opt("Desligar o console", "›") { power(false) },
             Opt("Reiniciar o console", "›") { power(true) },
             Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓ ZallOS ›" else "›") { act.openHomeSettings() },
@@ -535,6 +537,12 @@ class App(val act: MainActivity) {
     var openPkg: String? = null
 
     /** desligar/reiniciar: com root direto; senão abre o menu de energia do Android pelo serviço do ZallOS */
+    /** lista de apps abertos do Android (pelo serviço do ZallOS; alguns Androids não mostram com outra tela inicial) */
+    fun recents() {
+        if (Closer.instance?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS) == true) return
+        say("Ligue Opções › Emuladores › Permitir fechar emuladores, ou use \"Ir para a tela do Android\"")
+    }
+
     fun power(reboot: Boolean) {
         Thread {
             val ok = runCatching { Runtime.getRuntime().exec(arrayOf("su", "-c", if (reboot) "reboot" else "reboot -p")).waitFor() == 0 }.getOrDefault(false)
