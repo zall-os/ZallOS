@@ -225,14 +225,14 @@ class MainActivity : Activity() {
     }
 
     // ---------- contas ----------
-    private fun accountDialog(title: String, msg: String, userHint: String, passHint: String, user0: String, pass0: String, signup: String, save: (String, String) -> Unit) {
+    private fun accountDialog(title: String, msg: String, userHint: String, passHint: String, user0: String, pass0: String, signup: String, linkLabel: String = "Criar conta", save: (String, String) -> Unit) {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val user = EditText(this).apply { hint = userHint; setText(user0); setSingleLine() }
         val pass = EditText(this).apply { hint = passHint; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(pass0) }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0); addView(user); addView(pass) }
         AlertDialog.Builder(this).setTitle(title).setMessage(msg).setView(box)
             .setPositiveButton("Entrar") { _, _ -> save(user.text.toString().trim(), pass.text.toString().trim()) }
-            .setNeutralButton("Criar conta") { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signup))) } }
+            .setNeutralButton(linkLabel) { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signup))) } }
             .setNegativeButton("Cancelar", null)
             .show()
     }
@@ -248,8 +248,9 @@ class MainActivity : Activity() {
 
     /** confere a conta antes de salvar e mostra a foto do perfil na barra de baixo */
     fun askRetroAchievements() {
-        accountDialog("RetroAchievements", "Seu usuário e a chave da Web API (retroachievements.org › Configurações › Keys). A senha não é usada.",
-            "usuário", "chave da Web API", app.store.raUser, app.store.raKey, "https://retroachievements.org/createaccount.php") { u, k ->
+        // "Pegar minha chave" abre direto a página de configurações do RetroAchievements, onde fica a Web API Key
+        accountDialog("RetroAchievements", "Seu usuário e a chave da Web API. Toque em \"Pegar minha chave\", entre no site e copie a \"Web API Key\" (seção Keys). A senha não é usada.",
+            "usuário", "chave da Web API", app.store.raUser, app.store.raKey, "https://retroachievements.org/settings", "Pegar minha chave") { u, k ->
             if (u.isEmpty()) { Cheevos.logout(app.store); app.say("Conta RetroAchievements removida"); return@accountDialog }
             app.busy = "Entrando no RetroAchievements…"; app.redraw()
             Thread { val err = Cheevos.login(app.store, u, k)
