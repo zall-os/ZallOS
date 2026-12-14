@@ -55,7 +55,11 @@ object RaConfig {
         want["menu_swap_ok_cancel_buttons"] = if (store.raNintendo) "true" else "false"
         want["input_menu_toggle_gamepad_combo"] = "2"
         remaps(store.raNintendo)
-        val lines = if (f.isFile) f.readLines().toMutableList() else mutableListOf()
+        val lines = (if (f.isFile) f.readLines() else emptyList()).filterNot { l ->
+            // apaga os botões fixos que a 0.7.2 escreveu (eles anulavam o perfil automático: direcional e analógicos mortos)
+            val k = l.substringBefore('=').trim()
+            k.startsWith("input_player") && (k.endsWith("_btn") || k.endsWith("_axis") || k.endsWith("_analog_dpad_mode"))
+        }.toMutableList()
         val seen = HashSet<String>()
         for (i in lines.indices) {
             val k = lines[i].substringBefore('=').trim()
