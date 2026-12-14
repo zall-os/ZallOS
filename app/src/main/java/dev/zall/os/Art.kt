@@ -40,9 +40,10 @@ object Art {
      * reduzida a poucos pixels; esticada de volta fica um desfoque suave e leve de desenhar
      */
     fun backdrop(g: Game): Bitmap? = get("BLUR:${g.key}") {
-        val src = media(g, Scraper.Kind.BACKGROUND, 320) ?: media(g, Scraper.Kind.COVER, 320) ?: return@get null
-        val w = 28; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
-        Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(src, w * 2, h * 2, true), w, h, true)
+        // só arte de fundo de verdade (nunca a capa); desfoque leve: reduz para 200 px e o desenho estica de volta
+        val src = media(g, Scraper.Kind.BACKGROUND, 480) ?: return@get null
+        val w = 200; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
+        Bitmap.createScaledBitmap(src, w, h, true)
     }
 
     /** ícone do app Android, para jogos Android */

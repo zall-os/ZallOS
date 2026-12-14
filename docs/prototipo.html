@@ -60,7 +60,7 @@ h4{font-size:12px;letter-spacing:1.5px;color:var(--muted);font-weight:900;text-t
 .gbg.scan::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 2px,transparent 2px 4px)}
 body.dark .gbg{opacity:.36}
 .gbgw{position:absolute;inset:0;z-index:-1;background:var(--bg);overflow:hidden}
-.gbg2{position:absolute;inset:-60px;opacity:.42;filter:blur(22px) saturate(1.1);animation:fade .4s}
+.gbg2{position:absolute;inset:-20px;opacity:.6;filter:blur(4px) saturate(1.1);animation:fade .4s}
 .gbg2 .cv{width:100%!important;height:100%!important;border-radius:0!important}
 body.dark .gbg2{opacity:.35}
 /* tela de cima sem a barra de hora (fica só na de baixo) */
@@ -565,7 +565,7 @@ function gameTop(g,prev){
   const gs=sysOf(g.sys), e=emuOf(gs), p=Object.assign(pick(g),prev||{});
   let h='';
   /* fundo = arte do jogo (a capa, bem desfocada), cobrindo o quadriculado */
-  h+=`<div class="gbgw"><div class="gbg2">${p.b>=0&&p.b%3==2?bgInner(g,p.b):coverHTML(g,p.c,700)}</div></div>`;
+  h+=`<div class="gbgw"><div class="gbg2">${bgInner(g,2)}</div></div>`;
   h+=`<div class="gamehero" style="--sc:${gs.c}">${coverHTML(g,p.c,220,'pop')}
       <div class="covsrc">${ST.cov.done||ST.gset[key(g)]?src().n:'capa gerada (sem download)'}${ST.view==='games'?' · START troca':''}</div>
       <div class="info">${p.l>=0?logoHTML(g,p.l):`<h1>${g.t}</h1>`}<div class="chips"><span class="chip c">${gs.n}</span><span class="chip">${e.n}</span>${ST.favs.has(key(g))?'<span class="chip">★</span>':''}</div>

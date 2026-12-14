@@ -30,7 +30,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         if (bg != null) {
             c.drawColor(Pal.bg)
             ui.bitmap(c, bg, 0f, 0f, 640f, height / ui.u, cover = true)
-            ui.fill.color = if (Pal.dark) 0xB31B1F27.toInt() else 0xA6EEF1F5.toInt()   // véu para o texto continuar legível
+            ui.fill.color = if (Pal.dark) 0x8C1B1F27.toInt() else 0x80EEF1F5.toInt()   // véu leve: a arte aparece e o texto continua legível
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ui.fill)
         } else ui.background(c, width, height)
         when (app.mode) {
@@ -91,7 +91,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
 
     private fun game(c: Canvas, g: Game) {
         val s = Catalog.sys(g.sys)
-        // fundo: imagem do jogo bem apagada
+        app.wantBackground(g)
         thumb(c, g, 24f, 54f, 220f)
         val x = 266f
         val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 400) else null
@@ -131,7 +131,12 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             g.pkg != null -> "Jogo Android: as conquistas ficam dentro do próprio jogo."
             !Cheevos.supports(g) -> "Este sistema não tem conquistas pelo ZallOS."
             !Cheevos.connected(st) -> "Conecte o RetroAchievements em Opções para ver aqui."
-            else -> { Cheevos.request(st, g); null }
+            else -> {
+                Cheevos.request(st, g)
+                // já adianta os vizinhos da lista: ao descer, as conquistas aparecem na hora
+                app.tile()?.let { t -> app.list(t.id).let { l -> listOf(app.gi - 1, app.gi + 1).mapNotNull { l.getOrNull(it) }.forEach { n -> Cheevos.request(st, n) } } }
+                null
+            }
         }
         val p = Cheevos.cached(g)
         val h = if (msg == null && p != null && p.list.isNotEmpty()) 120f else 64f

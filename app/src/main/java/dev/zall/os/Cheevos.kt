@@ -51,18 +51,35 @@ object Cheevos {
     fun progress(store: Store, g: Game, force: Boolean = false): Progress? {
         if (!connected(store) || !supports(g)) return null
         progressCache[g.key]?.let { (t, p) -> if (!force && System.currentTimeMillis() - t < 60_000) return p }
+        val id = runCatching { gameId(store, g) }.getOrNull()
+        if (id == null) { progressCache[g.key] = System.currentTimeMillis() to null; return null }
         val p = runCatching {
-            val id = gameId(store, g) ?: return@runCatching null
-            val o = JSONObject(get("API_GetGameInfoAndUserProgress.php?g=$id&u=${enc(store.raUser)}&y=${enc(store.raKey)}"))
-            val a = o.optJSONObject("Achievements") ?: JSONObject()
-            val list = a.keys().asSequence().map { a.getJSONObject(it) }.sortedBy { it.optInt("DisplayOrder") }.map {
-                Ach(it.optString("Title"), it.optString("Description"), it.optInt("Points"), it.optString("BadgeName"),
-                    it.has("DateEarned") || it.has("DateEarnedHardcore"), it.has("DateEarnedHardcore"))
-            }.toList()
-            Progress(id, o.optString("Title"), list)
-        }.getOrNull()
+            val raw = get("API_GetGameInfoAndUserProgress.php?g=$id&u=${enc(store.raUser)}&y=${enc(store.raKey)}")
+            File(dir, "progress/$id.json").apply { parentFile?.mkdirs() }.writeText(raw)
+            parse(id, raw)
+        }.getOrNull() ?: progressCache[g.key]?.second   // sem internet: fica com o que já tinha
         progressCache[g.key] = System.currentTimeMillis() to p
         return p
+    }
+
+    private fun parse(id: Int, raw: String): Progress {
+        val o = JSONObject(raw)
+        val a = o.optJSONObject("Achievements") ?: JSONObject()
+        val list = a.keys().asSequence().map { a.getJSONObject(it) }.sortedBy { it.optInt("DisplayOrder") }.map {
+            Ach(it.optString("Title"), it.optString("Description"), it.optInt("Points"), it.optString("BadgeName"),
+                it.has("DateEarned") || it.has("DateEarnedHardcore"), it.has("DateEarnedHardcore"))
+        }.toList()
+        return Progress(id, o.optString("Title"), list)
+    }
+
+    /** mostra na hora o que ficou salvo da última vez (o id vem do hash já guardado) */
+    private fun fromDisk(g: Game): Boolean {
+        val h = romHashes()[romKey(g)] ?: return false
+        val id = index(CONSOLE[g.sys] ?: return false)?.get(h) ?: return false
+        val f = File(dir, "progress/$id.json"); if (!f.exists()) return false
+        val p = runCatching { parse(id, f.readText()) }.getOrNull() ?: return false
+        progressCache[g.key] = 0L to p   // tempo 0: ainda atualiza pela internet
+        return true
     }
 
     fun cached(g: Game): Progress? = progressCache[g.key]?.second
@@ -87,7 +104,7 @@ object Cheevos {
     }
 
     /** true quando a busca deste jogo já terminou (achou ou não) */
-    fun known(g: Game) = progressCache.containsKey(g.key)
+    fun known(g: Game) = progressCache[g.key]?.let { it.first > 0 || it.second != null } == true
     private val fetching = HashSet<String>()
 
     /** busca o progresso em segundo plano (uma vez por jogo a cada minuto) */
@@ -96,15 +113,20 @@ object Cheevos {
         val fresh = progressCache[g.key]?.let { System.currentTimeMillis() - it.first < 60_000 } == true
         if (fresh) return
         synchronized(fetching) { if (!fetching.add(g.key)) return }
-        Thread { runCatching { progress(store, g) }; synchronized(fetching) { fetching.remove(g.key) }; onUpdate?.invoke() }.start()
+        Thread {
+            if (!progressCache.containsKey(g.key) && runCatching { fromDisk(g) }.getOrDefault(false)) onUpdate?.invoke()
+            runCatching { progress(store, g, force = true) }
+            synchronized(fetching) { fetching.remove(g.key) }; onUpdate?.invoke()
+        }.start()
     }
 
     /** hash da ROM → id do jogo, usando a lista de hashes do console (baixada uma vez por semana) */
     private fun gameId(store: Store, g: Game): Int? {
         val cid = CONSOLE[g.sys] ?: return null
-        val hash = hash(g) ?: return null
+        val hash = cachedHash(g) ?: return null
         val f = File(dir, "hashes-$cid.json")
-        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7 * 86_400_000L) {
+        index(cid)?.let { m -> if (System.currentTimeMillis() - f.lastModified() < 7 * 86_400_000L || hash in m) return m[hash] }
+        run {
             val arr = JSONArray(get("API_GetGameList.php?i=$cid&h=1&f=1&y=${enc(store.raKey)}"))
             val map = JSONObject()
             for (i in 0 until arr.length()) {
@@ -112,13 +134,37 @@ object Cheevos {
                 for (j in 0 until hs.length()) map.put(hs.getString(j).lowercase(), o.getInt("ID"))
             }
             f.parentFile?.mkdirs(); f.writeText(map.toString())
+            synchronized(indexes) { indexes.remove(cid) }
         }
-        return JSONObject(f.readText()).optInt(hash, 0).takeIf { it > 0 }
+        return index(cid)?.get(hash)
+    }
+
+    private val indexes = HashMap<Int, Map<String, Int>>()
+    private fun index(cid: Int): Map<String, Int>? = synchronized(indexes) {
+        indexes[cid] ?: File(dir, "hashes-$cid.json").takeIf { it.exists() }?.let { f ->
+            val o = JSONObject(f.readText()); o.keys().asSequence().associateWith { o.getInt(it) }.also { indexes[cid] = it }
+        }
+    }
+
+    // hash de cada ROM fica guardado (caminho + tamanho + data): não precisa ler o arquivo de novo
+    private var hashes: MutableMap<String, String>? = null
+    private fun romKey(g: Game) = File(g.path).let { "${it.path}|${it.length()}|${it.lastModified()}" }
+    private fun romHashes(): MutableMap<String, String> = synchronized(this) {
+        hashes ?: runCatching { JSONObject(File(dir, "romhash.json").readText()).let { o -> o.keys().asSequence().associateWith { o.getString(it) }.toMutableMap() } }
+            .getOrDefault(mutableMapOf()).also { hashes = it }
+    }
+    private fun cachedHash(g: Game): String? {
+        val k = romKey(g)
+        romHashes()[k]?.let { return it }
+        val h = hash(g) ?: return null
+        synchronized(this) { romHashes()[k] = h; runCatching { File(dir, "romhash.json").apply { parentFile?.mkdirs() }.writeText(JSONObject(romHashes() as Map<*, *>).toString()) } }
+        return h
     }
 
     // ---------- hash da ROM (regras do rcheevos) ----------
     fun hash(g: Game): String? = runCatching {
         if (g.sys == "arc") return md5(File(g.path).nameWithoutExtension.toByteArray())
+        if (g.sys == "nds" && File(g.path).extension.equals("nds", true)) return ndsHashFile(File(g.path))
         val bytes = readRom(File(g.path)) ?: return null
         when (g.sys) {
             "nes" -> md5(if (bytes.size > 16 && bytes[0] == 'N'.code.toByte() && bytes[1] == 'E'.code.toByte() && bytes[3] == 0x1A.toByte()) bytes.copyOfRange(16, bytes.size) else bytes)
@@ -154,6 +200,18 @@ object Cheevos {
         md.update(b, 0, 0x160); md.update(b, arm9, arm9n); md.update(b, arm7, arm7n)
         if (icon > 0 && icon + 0xA00 <= b.size) md.update(b, icon, 0xA00) else md.update(ByteArray(0xA00))
         return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun ndsHashFile(f: File): String? = java.io.RandomAccessFile(f, "r").use { r ->
+        val head = ByteArray(0x160); r.readFully(head)
+        fun u32(o: Int) = (head[o].toInt() and 0xFF) or ((head[o + 1].toInt() and 0xFF) shl 8) or ((head[o + 2].toInt() and 0xFF) shl 16) or ((head[o + 3].toInt() and 0xFF) shl 24)
+        val arm9 = u32(0x20); val arm9n = u32(0x2C); val arm7 = u32(0x30); val arm7n = u32(0x3C); val icon = u32(0x68)
+        if (arm9n + arm7n > 16 * 1024 * 1024 || arm9 + arm9n > r.length() || arm7 + arm7n > r.length()) return null
+        val md = MessageDigest.getInstance("MD5"); md.update(head)
+        fun part(off: Int, n: Int) { val b = ByteArray(n); r.seek(off.toLong()); r.readFully(b); md.update(b) }
+        part(arm9, arm9n); part(arm7, arm7n)
+        if (icon > 0 && icon + 0xA00 <= r.length()) part(icon, 0xA00) else md.update(ByteArray(0xA00))
+        md.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun md5(b: ByteArray) = MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }

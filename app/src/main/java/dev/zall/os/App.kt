@@ -173,6 +173,20 @@ class App(val act: MainActivity) {
         )
     }
 
+    /** arte de fundo do jogo: busca sozinha (SteamGridDB) na primeira vez que o jogo aparece */
+    private val bgTried = HashSet<String>(); private var bgHint = false
+    fun wantBackground(g: Game) {
+        if (g.pkg != null || Scraper.file(g, Scraper.Kind.BACKGROUND).exists() || !bgTried.add(g.key)) return
+        if (store.sgdbKey.isEmpty()) {
+            if (!bgHint) { bgHint = true; say("Artes de fundo dos jogos: conecte o SteamGridDB em Opções › Conta") }
+            return
+        }
+        Thread {
+            val ok = runCatching { Scraper.fetchBackground(store, g) }.getOrDefault(false)
+            if (ok) act.runOnUiThread { Art.forget(g, Scraper.Kind.BACKGROUND); redraw() }
+        }.start()
+    }
+
     fun tapOptTab(i: Int) { optTab = i; oi = 0; redraw() }
 
     // ---------- botões (só os códigos padrão do Android; o ZallOS não mexe nos botões dos emuladores) ----------

@@ -32,7 +32,7 @@ object Scraper {
     enum class Kind(val folder: String, val types: List<String>, val libretro: List<String>, val sgdb: String) {
         COVER("covers", listOf("box-2D", "box-3D", "sstitle"), listOf("Named_Boxarts"), "sgdb-grid"),
         // fundo = arte do jogo: fanart do ScreenScraper; no libretro a capa (fica desfocada), depois tela-título e gameplay
-        BACKGROUND("backgrounds", listOf("fanart", "box-2D", "sstitle", "ss"), listOf("Named_Boxarts", "Named_Titles", "Named_Snaps"), "sgdb-hero"),
+        BACKGROUND("backgrounds", listOf("fanart"), emptyList(), "sgdb-hero"),
         LOGO("logos", listOf("wheel", "wheel-hd", "wheel-carbon"), listOf("Named_Logos"), "sgdb-logo"),
     }
 
@@ -183,8 +183,10 @@ object Scraper {
         val out = mutableListOf<JSONObject>()
         fun add(type: String, path: String, max: Int) {
             val arr = runCatching { sgdbGet(key, path).optJSONArray("data") }.getOrNull() ?: return
-            for (i in 0 until minOf(max, arr.length())) {
-                val o = arr.getJSONObject(i)
+            val list = (0 until arr.length()).map { arr.getJSONObject(it) }
+                .filter { !it.optBoolean("nsfw") && !it.optBoolean("humor") }
+                .sortedByDescending { it.optInt("upvotes") - it.optInt("downvotes") }   // a mais votada primeiro
+            for (o in list.take(max)) {
                 out += JSONObject().put("type", type).put("region", o.optString("style")).put("url", o.optString("url")).put("name", g.title)
             }
         }
@@ -193,6 +195,20 @@ object Scraper {
         add("sgdb-hero", "heroes/game/$id", 8)
         add("sgdb-logo", "logos/game/$id", 8)
         return out
+    }
+
+    /** só a arte de fundo (SteamGridDB), para jogos já baixados antes; true se baixou */
+    fun fetchBackground(store: Store, g: Game): Boolean {
+        if (store.sgdbKey.isEmpty() || file(g, Kind.BACKGROUND).exists()) return false
+        val heroes = sgdbMedias(store.sgdbKey, g).filter { it.optString("type") == "sgdb-hero" }
+        val f = infoFile(g)
+        val arr = runCatching { JSONArray(f.readText()) }.getOrDefault(JSONArray())
+        val known = (0 until arr.length()).map { arr.getJSONObject(it).optString("url") }.toSet()
+        heroes.filter { it.optString("url") !in known }.forEach { arr.put(it) }
+        f.parentFile?.mkdirs(); f.writeText(arr.toString())
+        val best = heroes.firstOrNull() ?: return false
+        download(Media("sgdb-hero", best.optString("region"), best.optString("url")), file(g, Kind.BACKGROUND))
+        return true
     }
 
     // ---------- libretro-thumbnails ----------
