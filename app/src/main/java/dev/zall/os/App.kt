@@ -157,6 +157,8 @@ class App(val act: MainActivity) {
                     store.setEmu(s.id, ids[i])
                 }
             }
+            o.add(1, Opt("RetroArch com a configuração do ZallOS", if (store.raManaged) "‹ Sim ›" else "‹ Não ›", true) { store.raManaged = !store.raManaged })
+            o.add(2, Opt("Botões no RetroArch", if (store.raNintendo) "‹ Nintendo (A à direita) ›" else "‹ Xbox (A embaixo) ›", true) { store.raNintendo = !store.raNintendo })
             o.add(1, Opt("Fechar o emulador ao sair do jogo", if (store.closeEmu) "‹ Sim ›" else "‹ Não ›", true) { store.closeEmu = !store.closeEmu })
             if (android.os.Build.VERSION.SDK_INT >= 34) o.add(2, Opt("Permitir fechar emuladores", if (Closer.available()) "✓ ligado" else "ligar ›") {
                 if (!Closer.available()) { act.openAccessibility(); say("Ligue \"ZallOS · fechar emuladores\" (em Apps instalados/baixados)") } })
@@ -551,7 +553,7 @@ class App(val act: MainActivity) {
         // SeedlessDS 1.0.3+: só abre jogos de pastas adicionadas na biblioteca dele
         if (playEmu?.id == "seedlessds" && !store.flag("seedless_tip")) { store.setFlag("seedless_tip")
             say("Se o SeedlessDS não abrir o jogo: na Biblioteca dele, adicione a pasta Roms/NDS (uma vez só)") }
-        if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; playTab = 0; slot = 1; slots = emptyList(); mode = Mode.PLAY; act.enterPlay() }
+        if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; playTab = 0; slot = 1; slots = emptyList(); Saves.reset(); mode = Mode.PLAY; act.enterPlay() }
         else mode = Mode.LIST
         redraw()
     }

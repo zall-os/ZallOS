@@ -47,6 +47,8 @@ object Launcher {
             e.data?.let { i.setDataAndType(Uri.parse(fill(it)), "application/octet-stream") }
             e.extras.forEach { (k, v) -> i.putExtra(k, fill(v)) }
         }
+        // RetroArch: usa a configuração do ZallOS (botões no padrão Nintendo, comandos de rede para os saves)
+        if (e.core != null && store.raManaged) RaConfig.prepare(store)?.let { i.putExtra("CONFIGFILE", it) }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if ("clear_task" in e.flags) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         if ("clear_top" in e.flags) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)

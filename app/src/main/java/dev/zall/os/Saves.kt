@@ -61,17 +61,41 @@ object Saves {
         }
     }
 
+    // slot atual do RetroArch, conhecido depois de "zerar" (o mínimo é -1, o slot automático)
+    @Volatile private var raSlot: Int? = null
+    fun reset() { raSlot = null }
+
+    private fun send(cmd: String) = runCatching {
+        DatagramSocket().use { s -> val b = cmd.toByteArray(); s.send(DatagramPacket(b, b.size, InetAddress.getLoopbackAddress(), 55355)) }
+    }
+
+    /** os comandos de botão viram um "aperto" por quadro: espaçar para o RetroArch ver cada um */
+    private fun press(cmd: String) { send(cmd); Thread.sleep(90) }
+
+    /** leva o RetroArch até o slot n com Slot −/Slot + (funciona em qualquer versão) */
+    private fun goSlot(n: Int) {
+        if (raSlot == null) { repeat(30) { press("STATE_SLOT_MINUS") }; raSlot = -1 }
+        val d = n - raSlot!!
+        repeat(kotlin.math.abs(d)) { press(if (d > 0) "STATE_SLOT_PLUS" else "STATE_SLOT_MINUS") }
+        raSlot = n
+    }
+
     /** devolve a mensagem para mostrar */
     fun save(ctx: Context, g: Game, n: Int): String {
+        if (ask("GET_STATUS", 1000) == null)
+            return "O RetroArch não respondeu · ligue nele: Configurações › Rede › Comandos de rede (porta 55355)"
         dirs()
         val t0 = System.currentTimeMillis()
-        val reply = ask("SAVE_STATE_SLOT $n", 5000)
+        fun fresh() = stateFile(g, n)?.takeIf { it.isFile && it.lastModified() >= t0 - 1500 }
+        // RetroArch novo: salva direto no slot. O estável (1.22) não tem esse comando e não responde
+        val reply = ask("SAVE_STATE_SLOT $n", 2500)
         Regex("\"([^\"]+\\.state\\d*)\"").find(reply ?: "")?.groupValues?.get(1)?.let { p -> known[g.key] = p.replace(Regex("\\.state\\d*$"), ".state") }
-        if (reply != null && reply.contains("error", true)) return "O RetroArch não salvou: ${reply.substringAfter(' ').take(80)}"
-        // espera o arquivo aparecer
-        var st: File? = null
-        repeat(12) { st = stateFile(g, n)?.takeIf { it.isFile && it.lastModified() >= t0 - 2000 }; if (st != null) return@repeat; Thread.sleep(250) }
-        if (st == null && reply == null) return "Sem resposta do RetroArch · atualize o RetroArch (Opções › Emuladores) e ligue os comandos de rede"
+        var st: File? = fresh()
+        if (st == null) {
+            goSlot(n); Thread.sleep(150); send("SAVE_STATE")
+            repeat(16) { st = fresh(); if (st != null) return@repeat; Thread.sleep(250) }
+        }
+        if (st == null) return "O RetroArch não salvou (este núcleo aceita saves?)"
         // fotinho: a miniatura do RetroArch, se ele gravou; senão uma captura de tela
         val own = ownThumb(ctx, g, n)
         val raPng = st?.let { File(it.path + ".png") }
