@@ -42,6 +42,16 @@ object Launcher {
         fun fill(t: String) = t.replace("{romName}", java.io.File(g.path).name).replace("{rom}", g.path).replace("{romUri}", romUri.toString())
             .replace("{pkg}", pkg).replace("{core}", e.core.orEmpty())
 
+        // Pocket Native: abre o jogo já montado (pasta games/<title id> dele). Jogo .3ds ainda não montado: abre o app
+        if (e.id == "pocketnative") {
+            val id = titleId(g.path)
+            if (id != null) {
+                val dir = "/storage/emulated/0/Android/data/$pkg/files/games/$id"
+                val pi = Intent("io.github.pocketnative.PLAY").setClassName(pkg, "io.github.pocketnative.Launcher").putExtra("game", dir)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                start(ctx, pi, displayId); store.markLaunch(g.key); return null
+            }
+        }
         val i: Intent
         if (e.activity == null && e.action == null && e.data == null) {
             // só abre o app (ex.: Pocket Native, que tem a própria lista de jogos)
@@ -76,4 +86,14 @@ object Launcher {
         i.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         ctx.startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
     }
+
+    /** title id de um .3ds/.cci (cabeçalho NCSD), como o Pocket Native nomeia a pasta do jogo montado */
+    fun titleId(path: String): String? = runCatching {
+        java.io.RandomAccessFile(path, "r").use { f ->
+            val h = ByteArray(0x110); f.readFully(h)
+            if (String(h, 0x100, 4, Charsets.US_ASCII) != "NCSD") return null
+            var id = 0L; for (k in 7 downTo 0) id = (id shl 8) or (h[0x108 + k].toLong() and 0xFF)
+            "%016X".format(id)
+        }
+    }.getOrNull()
 }
