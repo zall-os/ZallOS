@@ -572,9 +572,9 @@ class App(val act: MainActivity) {
         if (playEmu?.id == "seedlessds" && !store.flag("seedless_tip")) { store.setFlag("seedless_tip")
             say("Se o SeedlessDS disser \"Can't open game\": na Biblioteca dele, adicione a pasta onde estão seus jogos de DS (uma vez só)") }
         if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; playTab = 0; slot = 1; slots = emptyList(); Saves.reset(); mode = Mode.PLAY; act.enterPlay() }
-        // reabriu depois do login: volta para onde estava
-        if (resumeSlot >= 0) { val n = resumeSlot; resumeSlot = -1; act.window.decorView.postDelayed({ Thread { Saves.load(g, n) }.start() }, 6000) }
         else mode = Mode.LIST
+        // reabriu depois do login: volta para onde estava
+        if (resumeSlot >= 0) { val n = resumeSlot; resumeSlot = -1; act.window.decorView.postDelayed({ Thread { runCatching { Saves.load(g, n) } }.start() }, 6000) }
         redraw()
     }
 
