@@ -37,7 +37,7 @@
      "install":{"github":"SapphireRhodonite/SeedlessDS","asset":"release\\.apk$"}},
     {"id":"duckstation","name":"DuckStation","packages":["com.github.stenzek.duckstation"],"activity":"com.github.stenzek.duckstation.EmulationActivity",
      "extras":{"bootPath":"{rom}"},"flags":["clear_task","clear_top"],"ra":true},
-    {"id":"pocketnative","name":"Pocket Native","packages":[],"label":"Pocket Native","check":true,
+    {"id":"pocketnative","name":"Pocket Native","packages":["io.github.pocketnative"],"label":"Pocket Native","check":true,
      "install":{"github":"whovian64/pocket-native","asset":"pocket-native\\.apk$"}},
     {"id":"azahar","name":"Azahar","packages":["org.azahar_emu.azahar","io.github.lime3ds.android"],"label":"Azahar",
      "activity":"org.citra.citra_emu.activities.EmulationActivity","action":"VIEW","data":"{romUri}",
