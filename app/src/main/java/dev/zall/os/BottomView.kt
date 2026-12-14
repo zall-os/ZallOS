@@ -73,6 +73,17 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         ui.zallMark(c, 14f, 22f, 17f)
         val now = System.currentTimeMillis()
         if (now - statusAt > 20_000) { statusAt = now; batt = app.act.battery(); wifi = app.act.wifiLevel(); postInvalidateDelayed(20_000) }
+        // bateria ao lado do logo: corpo arredondado, pontinha, nível colorido e %
+        val (lvl, chg) = batt
+        if (lvl >= 0) {
+            val bx = 14f + ui.width("Zall", 17f) + ui.width("OS", 17f) + 16f; val bw = 26f
+            ui.round(c, bx + bw, 11f, 3f, 8f, 1.5f, Pal.text)
+            ui.border(c, bx, 7f, bw, 16f, 4.5f, Pal.text, 1.8f)
+            val col = when { chg -> 0xFF21B573.toInt(); lvl <= 15 -> 0xFFE04848.toInt(); lvl <= 30 -> 0xFFF2B316.toInt(); else -> 0xFF21B573.toInt() }
+            ui.round(c, bx + 3f, 10f, (bw - 6f) * lvl / 100f, 10f, 2.5f, col)
+            if (chg) ui.txt(c, "⚡", bx + bw / 2, 20f, 11f, Pal.text, align = Paint.Align.CENTER)
+            ui.txt(c, "$lvl%", bx + bw + 8f, 20f, 12f, Pal.muted, weight = 800)
+        }
         var x = 626f
         // foto do perfil, maior, encostada na direita (passa um pouco da barra, como um selo)
         avatar?.let {
@@ -84,20 +95,6 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val time = clock.format(Date())
         ui.txt(c, time, x, 21f, 15f, Pal.text, align = Paint.Align.RIGHT, weight = 900)
         x -= ui.width(time, 15f, 900) + 14f
-        // bateria: corpo arredondado, pontinha, nível colorido e % do lado
-        val (lvl, chg) = batt
-        if (lvl >= 0) {
-            val pct = "$lvl%"
-            ui.txt(c, pct, x, 20f, 12f, Pal.muted, align = Paint.Align.RIGHT, weight = 800)
-            x -= ui.width(pct, 12f) + 6f
-            val bw = 26f; val bx = x - bw - 3f
-            ui.round(c, bx + bw, 11f, 3f, 8f, 1.5f, Pal.text)
-            ui.border(c, bx, 7f, bw, 16f, 4.5f, Pal.text, 1.8f)
-            val col = when { chg -> 0xFF21B573.toInt(); lvl <= 15 -> 0xFFE04848.toInt(); lvl <= 30 -> 0xFFF2B316.toInt(); else -> 0xFF21B573.toInt() }
-            ui.round(c, bx + 3f, 10f, (bw - 6f) * lvl / 100f, 10f, 2.5f, col)
-            if (chg) ui.txt(c, "⚡", bx + bw / 2, 20f, 11f, Pal.text, align = Paint.Align.CENTER)
-            x = bx - 12f
-        }
         // Wi‑Fi: três arcos + ponto; apagados conforme o sinal, riscado se desligado
         val cx = x - 11f; val cy = 22f
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; strokeWidth = ui.s(2.4f) }
@@ -145,7 +142,50 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         }
     }
 
+    private fun label(t: App.Tile) = if (t.id == "md") "Mega Drive" else t.short.takeIf { t.id !in setOf("rec", "fav", "opt", "and", "arc", "lib", "free") } ?: t.name.removePrefix("Jogos ")
+
+    // ---------- Início em carrossel vertical: cartões em arco, o escolhido grande no meio ----------
+    private var carPos = -1f
+    private fun carousel(c: Canvas) {
+        val tiles = app.tiles(); if (tiles.isEmpty()) return
+        val si = app.si.toFloat()
+        if (carPos < 0f || kotlin.math.abs(si - carPos) > 6f) carPos = si
+        carPos += (si - carPos) * 0.28f
+        if (kotlin.math.abs(si - carPos) < 0.01f) carPos = si else postInvalidateOnAnimation()
+        val top = 30f; val bot = H - 46f; val cy = (top + bot) / 2
+        c.save(); c.clipRect(0f, ui.s(top), width.toFloat(), ui.s(bot))
+        // trilho do arco
+        for (i in tiles.indices.sortedByDescending { kotlin.math.abs(it - carPos) }) {
+            val d = i - carPos; val ad = kotlin.math.abs(d); if (ad > 3.4f) continue
+            val k = 1f / (1f + ad * 0.42f)
+            val h = 112f * k; val w = 430f * k
+            val y = cy + d * 96f * (1f - 0.07f * minOf(ad, 3f)) - h / 2
+            val x = 120f + d * d * 22f
+            val t = tiles[i]; val sel = i == app.si
+            ui.round(c, x, y, w, h, 24f * k, t.color)
+            if (sel) ui.stripes(c, x, y, w, h, 24f * k, carPhase())
+            val ic = h - 18f * k
+            ui.round(c, x + 9f * k, y + 9f * k, ic, ic, 18f * k, 0x33FFFFFF)
+            Art.system(context, t.id)?.let { ui.fit(c, it, x + 13f * k, y + 13f * k, ic - 8f * k, ic - 8f * k) }
+                ?: ui.txt(c, t.short, x + 9f * k + ic / 2, y + h * .62f, 26f * k, Color.WHITE, align = Paint.Align.CENTER)
+            val tx = x + ic + 24f * k
+            ui.txt(c, t.name, tx, y + h * .5f, 26f * k, Color.WHITE, maxW = w - ic - 34f * k, weight = 900)
+            val n = when (t.id) { "opt" -> "ajustes"; "lib" -> "conquistas"; "free" -> "homebrew"; else -> "${app.list(t.id).size} jogos" }
+            ui.txt(c, n, tx, y + h * .5f + 24f * k, 15f * k, 0xCCFFFFFF.toInt(), weight = 800)
+            if (sel) ui.border(c, x - 3f, y - 3f, w + 6f, h + 6f, 26f * k, Pal.accent, 4f)
+            else ui.round(c, x, y, w, h, 24f * k, if (Pal.dark) ((ad.coerceAtMost(3f) * 40).toInt() shl 24) or 0x1B1F27 else ((ad.coerceAtMost(3f) * 40).toInt() shl 24) or 0xEEF1F5)
+            hit(x, maxOf(y, top), w, minOf(y + h, bot) - maxOf(y, top)) { app.tapTile(i) }
+        }
+        c.restore()
+        // posição: risquinhos na direita
+        val n = tiles.size; val sp = minOf(18f, (bot - top - 40f) / n); val y0 = cy - sp * (n - 1) / 2
+        for (i in 0 until n) ui.round(c, 618f, y0 + i * sp - (if (i == app.si) 6f else 3f), if (i == app.si) 8f else 6f, if (i == app.si) 12f else 6f, 4f, if (i == app.si) Pal.accent else Pal.muted)
+        if (app.scanning) ui.txt(c, "Procurando jogos…", 320f, H - 56f, 13f, Pal.muted, align = Paint.Align.CENTER)
+    }
+    private fun carPhase() = (System.currentTimeMillis() % 12_000L) * 36f / 12_000f
+
     private fun home(c: Canvas) {
+        if (app.store.homeStyle == "carousel") { carousel(c); return }
         val tiles = app.tiles()
         val cols = 6; val gap = 10f; val top = 44f
         val rows = maxOf(3, (tiles.size + cols - 1) / cols)
@@ -159,7 +199,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.round(c, ix, iy, ic, ic, 18f, t.color)
             Art.system(context, t.id)?.let { ui.fit(c, it, ix + 3f, iy + 3f, ic - 6f, ic - 6f) }
                 ?: ui.txt(c, t.short, ix + ic / 2, iy + ic * .62f, 18f, Color.WHITE, align = Paint.Align.CENTER)
-            ui.txt(c, if (t.id == "md") "Mega Drive" else t.short.takeIf { t.id !in setOf("rec", "fav", "opt", "and", "arc", "lib") } ?: t.name.removePrefix("Jogos "),
+            ui.txt(c, label(t),
                 x + tw / 2, y + th - 12f, 12f, Pal.text, maxW = tw - 8f, align = Paint.Align.CENTER, weight = 900)
             if (sel) ui.border(c, x, y, tw, th, 18f, Pal.accent)
             hit(x, y, tw, th) { app.tapTile(i) }
@@ -249,10 +289,18 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     // ---------- Biblioteca ----------
     private fun library(c: Canvas) {
         val s = app.libSysNow()
-        header(c, "Biblioteca" + (s?.let { " · ${it.short}" } ?: ""), "L/R sistema", s?.let { app.store.sysColor(it.id, it.color) }, s?.id)
+        if (app.libFree) {
+            // faixa vermelha de presente: deixa claro que é a pasta dos jogos grátis
+            ui.round(c, 0f, 30f, 640f, 50f, 0f, 0xFFFA5C5C.toInt()); ui.stripes(c, 0f, 30f, 640f, 50f, 0f, carPhase())
+            ui.card(c, 16f, 37f, 38f, 38f, 12f); ui.txt(c, "‹", 35f, 63f, 22f, Pal.text, align = Paint.Align.CENTER)
+            hit(16f, 37f, 38f, 38f) { app.back(); app.redraw() }
+            Art.system(context, "free")?.let { ui.fit(c, it, 64f, 34f, 44f, 44f) }
+            ui.txt(c, "Jogos grátis" + (s?.let { " · ${it.short}" } ?: ""), 114f, 63f, 19f, Color.WHITE, maxW = 360f, weight = 900)
+            ui.txt(c, "L/R sistema", 624f, 62f, 13f, 0xDDFFFFFF.toInt(), align = Paint.Align.RIGHT)
+        } else header(c, "Biblioteca" + (s?.let { " · ${it.short}" } ?: ""), "L/R sistema", s?.let { app.store.sysColor(it.id, it.color) }, s?.id)
         // filtros + busca
         var tx = 16f
-        app.libFilters.forEachIndexed { i, t ->
+        app.filters().forEachIndexed { i, t ->
             val w = ui.width(t, 13f) + 24f; val on = i == app.libFilter
             if (on) ui.round(c, tx, 84f, w, 30f, 15f, Pal.accent) else ui.card(c, tx, 84f, w, 30f, 15f)
             ui.txt(c, t, tx + w / 2, 104f, 13f, if (on) Color.WHITE else Pal.text, align = Paint.Align.CENTER)
@@ -265,7 +313,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         hit(624f - qw, 84f, qw, 30f) { if (app.libQuery.isEmpty()) app.act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", "") { app.libQuery = it; app.li = 0; app.redraw() } else { app.libQuery = ""; app.li = 0 } }
         val list = app.libList()
         if (list.isEmpty()) {
-            ui.txt(c, app.libLoading ?: app.libScan ?: when (app.libFilter) { 1 -> "Nenhum jogo seu com conquistas aqui"; 2 -> "Nenhuma tradução PT‑BR encontrada"; else -> "Nada encontrado" },
+            ui.txt(c, app.libLoading ?: app.libScan ?: when { app.libFree && app.libFilter == 0 -> "Nenhum jogo grátis com conquistas para este sistema · L/R troca"; app.libFilter == 1 -> "Nenhum jogo seu com conquistas aqui"; app.libFilter == 2 -> "Nenhuma tradução PT‑BR encontrada"; else -> "Nada encontrado" },
                 320f, 220f, 15f, Pal.muted, align = Paint.Align.CENTER, maxW = 600f)
             return
         }

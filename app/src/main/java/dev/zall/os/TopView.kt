@@ -53,7 +53,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
 
     private fun banner(c: Canvas) {
         val t = app.tile() ?: return
-        val count = if (t.id == "opt") "" else "${app.list(t.id).size} jogos" +
+        val count = if (t.id == "opt") "" else if (t.id == "lib") "Todos os jogos com conquistas · Tenho · PT‑BR" else if (t.id == "free") "Homebrew com conquistas, de graça dos autores" else "${app.list(t.id).size} jogos" +
             (Catalog.sys(t.id)?.let { s -> Launcher.emuFor(app.store, s)?.let { " · ${it.name}" } } ?: "")
         bannerOf(c, t.name, count, t.color, t.id, Catalog.sys(t.id) != null)
         // recentes
@@ -94,21 +94,34 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
      * Layout do jogo: capa grande à esquerda; ao lado o nome (logo) grande, sistema/emulador e tempos;
      * embaixo, de ponta a ponta até o fim da tela, as conquistas.
      */
+    private var logoFit: android.graphics.Bitmap? = null; private var logoSrc: android.graphics.Bitmap? = null
+    private val logoPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+
+    /** reduz em etapas de no máximo metade (sem serrilhado), até o tamanho final */
+    private fun smoothScale(b: android.graphics.Bitmap, w: Int, h: Int): android.graphics.Bitmap {
+        var cur = b
+        while (cur.width / 2 >= w && cur.height / 2 >= h) cur = android.graphics.Bitmap.createScaledBitmap(cur, cur.width / 2, cur.height / 2, true)
+        return android.graphics.Bitmap.createScaledBitmap(cur, w, h, true)
+    }
+
     private fun game(c: Canvas, g: Game) {
         val s = Catalog.sys(g.sys)
         app.wantBackground(g)
         val H = height / ui.u
         thumb(c, g, 22f, 20f, 250f)
         val x = 294f; val w = 324f
-        val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 480) else null
+        val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720) else null
         if (logo != null) {
-            // balanço bem leve: sobe e desce 3 px e inclina um pouco, ciclo de 5 s
+            // balanço leve: só sobe e desce 3 px (ciclo de 5 s). Sem girar: girar a imagem deixava as bordas serrilhadas.
+            // A logo é reduzida uma vez, com qualidade, já no tamanho da tela; depois só é deslocada.
             val t = (System.currentTimeMillis() % 5000L) / 5000.0 * 2 * Math.PI
-            val dy = (Math.sin(t) * 3).toFloat(); val rot = (-1.6 + Math.sin(t) * .5).toFloat()
-            c.save(); c.rotate(rot, ui.s(x + w / 2), ui.s(80f))
-            ui.fit(c, logo, x, 18f + dy, w, 148f)   // a logo ocupa todo o espaço ao lado da capa
-            c.restore()
-            postInvalidateDelayed(50)
+            val dy = (Math.sin(t) * 3).toFloat()
+            val k = minOf(ui.s(w) / logo.width, ui.s(148f) / logo.height)
+            val tw = maxOf(1, (logo.width * k).toInt()); val th = maxOf(1, (logo.height * k).toInt())
+            val fitted = logoFit?.takeIf { logoSrc === logo && it.width == tw && it.height == th }
+                ?: smoothScale(logo, tw, th).also { logoFit = it; logoSrc = logo }
+            c.drawBitmap(fitted, ui.s(x) + (ui.s(w) - tw) / 2, ui.s(18f + dy) + (ui.s(148f) - th) / 2, logoPaint)
+            postInvalidateOnAnimation()
         } else {
             // sem logo: o nome o maior possível ocupando o espaço ao lado da capa (até 2 linhas)
             fun split(size: Float): Pair<String, String> {

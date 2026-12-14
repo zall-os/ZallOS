@@ -37,7 +37,7 @@ class App(val act: MainActivity) {
     fun all() = games.values.flatten()
     fun tiles(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, store.sysColor(it.id, it.color)) } +
         listOf(Tile("rec", "Recentes", "⟲", 0xFF20A4B8.toInt()), Tile("fav", "Favoritos", "★", 0xFFFFB800.toInt()),
-            Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
+            Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("free", "Jogos grátis", "🎁", 0xFFFA5C5C.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
     fun tile() = tiles().getOrNull(si)
     fun list(id: String): List<Game> = when (id) {
         "rec" -> store.recent().mapNotNull { k -> all().firstOrNull { it.key == k } }
@@ -157,6 +157,7 @@ class App(val act: MainActivity) {
                     store.setEmu(s.id, ids[i])
                 }
             }
+            o.add(1, Opt("Fechar o emulador ao sair do jogo", if (store.closeEmu) "‹ Sim ›" else "‹ Não ›", true) { store.closeEmu = !store.closeEmu })
             o.add(1, Opt("Atualizar emuladores sozinho", if (store.emuAuto) "‹ Sim ›" else "‹ Não ›", true) { store.emuAuto = !store.emuAuto })
             o.add(2, Opt("Procurar atualizações", emuUpd ?: "›") { checkEmus(manual = true) })
             o.add(3, Opt("Otimizar PPSSPP para o RG DS", "›") { tunePpsspp() })
@@ -164,6 +165,7 @@ class App(val act: MainActivity) {
         }
         "Visual" -> listOf(
             Opt("Tema", if (store.dark) "‹ Escuro ›" else "‹ Claro ›", true) { store.dark = !store.dark; Pal.dark = store.dark },
+            Opt("Estilo do Início", if (store.homeStyle == "carousel") "‹ Carrossel ›" else "‹ Blocos ›", true) { store.homeStyle = if (store.homeStyle == "carousel") "grid" else "carousel" },
             Opt("Sons", if (store.sounds) "‹ Sim ›" else "‹ Não ›", true) { store.sounds = !store.sounds; Sfx.enabled = store.sounds; Sfx.play(Sfx.S.OK) },
             Opt("Abertura ao ligar", if (store.bootSplash) "‹ Sim ›" else "‹ Não ›", true) { store.bootSplash = !store.bootSplash },
             Opt("Inverter as telas", "›") { act.swapScreens() },
@@ -196,7 +198,7 @@ class App(val act: MainActivity) {
     var libLoading: String? = null; var libScan: String? = null
     private val ownedBySys = HashMap<String, Map<String, Game>>()
     private var scanToken = 0
-    val libFilters = listOf("Todos", "Tenho", "PT‑BR", "Grátis")
+    val libFilters = listOf("Todos", "Tenho", "PT‑BR")
 
     fun libSystems() = Library.systems().sortedByDescending { (games[it.id]?.size ?: 0) > 0 }
     fun libSysNow() = libSystems().getOrNull(libSys)
@@ -206,11 +208,11 @@ class App(val act: MainActivity) {
         val s = libSysNow() ?: return emptyList()
         var l = Library.cachedGames(s.id) ?: return emptyList()
         if (libQuery.isNotEmpty()) { val w = libQuery.lowercase().split(' ').filter { it.isNotEmpty() }; l = l.filter { g -> w.all { it in g.title.lowercase() } } }
+        val base = l.filter { it.homebrew == libFree }
         return when (libFilter) {
-            1 -> l.filter { ownsGame(it) }
-            2 -> l.filter { !it.homebrew && Library.cachedVersions(it.id)?.any { v -> v.ptbr } == true }
-            3 -> l.filter { it.homebrew }
-            else -> l.filter { !it.homebrew }
+            1 -> base.filter { ownsGame(it) }
+            2 -> base.filter { Library.cachedVersions(it.id)?.any { v -> v.ptbr } == true }
+            else -> base
         }
     }
     fun libGame() = libList().getOrNull(li)
@@ -219,10 +221,14 @@ class App(val act: MainActivity) {
     fun libActions(): List<String> = if (libGame()?.homebrew == true) listOf("Baixar no itch.io", "Página no RetroAchievements", "Já baixei: trazer da pasta Download") else emptyList()
     fun libRows(): List<Any> = libActions() + libVersions()
 
-    fun openLibrary() {
-        if (!Cheevos.connected(store)) { say("Conecte o RetroAchievements em Opções › Conta para usar a Biblioteca"); return }
+    /** libFree: a pasta "Jogos grátis" usa a mesma tela da Biblioteca, mas só com os homebrew e visual próprio */
+    var libFree = false
+    fun openLibrary(free: Boolean) {
+        if (!Cheevos.connected(store)) { say("Conecte o RetroAchievements em Opções › Conta para ver " + if (free) "os jogos grátis" else "a Biblioteca"); return }
+        libFree = free; libFilter = 0; libQuery = ""
         mode = Mode.LIB; li = 0; loadLib()
     }
+    fun filters(): List<String> = if (libFree) listOf("Todos", "Tenho") else libFilters
 
     fun pickLibSys(i: Int) { val n = libSystems().size; if (n == 0) return; libSys = (i + n) % n; li = 0; loadLib() }
     fun pickLibFilter(f: Int) { libFilter = f; li = 0; if (f == 2) scanTranslations(); redraw() }
@@ -347,7 +353,7 @@ class App(val act: MainActivity) {
         when (r) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
             "A" -> confirm(); "B" -> back(); "START" -> start()
-            "Y" -> if (mode == Mode.LIB) pickLibFilter((libFilter + 1) % libFilters.size) else fav()
+            "Y" -> if (mode == Mode.LIB) pickLibFilter((libFilter + 1) % filters().size) else fav()
             "X" -> when (mode) { Mode.MEDIA -> askSearch(); Mode.LIB -> act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", libQuery) { libQuery = it; li = 0; redraw() }; else -> openAchievements() }
             "L" -> if (mode == Mode.LIB) pickLibSys(libSys - 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + optTabs.size - 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
             "R" -> if (mode == Mode.LIB) pickLibSys(libSys + 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
@@ -363,7 +369,7 @@ class App(val act: MainActivity) {
 
     fun move(dx: Int, dy: Int) {
         when (mode) {
-            Mode.HOME -> { val n = tiles().size; val i = si + dx + dy * 6; if (i in 0 until n) si = i }
+            Mode.HOME -> { val n = tiles().size; val i = si + dx + dy * (if (store.homeStyle == "carousel") 1 else 6); if (i in 0 until n) si = i }
             Mode.LIST -> { val n = tile()?.let { list(it.id).size } ?: 0; if (n > 0) gi = (gi + dy + dx * 5).coerceIn(0, n - 1) }
             Mode.OPTIONS -> {
                 val o = options()
@@ -387,7 +393,7 @@ class App(val act: MainActivity) {
 
     fun confirm() {
         when (mode) {
-            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else if (t.id == "lib") openLibrary() else { mode = Mode.LIST; gi = 0 } }
+            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else if (t.id == "lib") openLibrary(free = false) else if (t.id == "free") openLibrary(free = true) else { mode = Mode.LIST; gi = 0 } }
             Mode.LIB -> libGame()?.let { mode = Mode.LIBGAME; vi = 0; loadVersions(it) }
             Mode.LIBGAME -> versionAction()
             Mode.LIST -> {
@@ -443,6 +449,7 @@ class App(val act: MainActivity) {
             if (Cheevos.supports(g)) o += Opt("Conquistas", "X ›") { mode = Mode.LIST; openAchievements() }
             o += Opt(if (store.isFav(g.key)) "Tirar dos favoritos" else "Pôr nos favoritos", "Y") { store.toggleFav(g.key) }
         }
+        val del = g?.takeIf { it.pkg == null }
         val s = cfgSys() ?: return o
         val emus = s.emus.filter { it in Catalog.emus }
         Launcher.emuFor(store, s)?.let { cur ->
@@ -458,6 +465,8 @@ class App(val act: MainActivity) {
         o += Opt("Arte do banner", "‹ ${arts[ai].second} ›", true) { d -> store.setSysArt(s.id, arts[(ai + d + arts.size) % arts.size].first) }
         o += Opt("Listras no banner", if (store.sysStripes(s.id)) "‹ Sim ›" else "‹ Não ›", true) { store.setSysStripes(s.id, !store.sysStripes(s.id)) }
         o += Opt("Visual padrão de ${s.short}", "›") { store.resetSys(s.id); say("Visual de ${s.name} restaurado") }
+        // fica no fim da lista e ainda pede confirmação (com "Cancelar" já escolhido)
+        if (del != null) o += Opt("Excluir jogo do cartão…", "") { act.askDelete(del) }
         return o
     }
 
@@ -488,7 +497,22 @@ class App(val act: MainActivity) {
     }
 
     // ---------- abrir jogo: cartucho na tela de cima, depois o emulador ----------
+    /** pacote do emulador que ficou aberto do último jogo (null = fechado) */
+    var openPkg: String? = null
+
+    fun closeOpen() { openPkg?.let { act.closeApp(it) }; openPkg = null }
+
     private fun startLaunch(g: Game, e: Emu?) {
+        val o = openPkg
+        if (o != null && !store.closeEmu && act.isRunning(o)) {
+            act.askCloseOpen(o) { close -> if (close) closeOpen() else openPkg = null; reallyLaunch(g, e) }
+            return
+        }
+        if (o != null) closeOpen()
+        reallyLaunch(g, e)
+    }
+
+    private fun reallyLaunch(g: Game, e: Emu?) {
         launching = g; launchAt = System.currentTimeMillis(); mode = Mode.LAUNCH; playEmu = e
         Sfx.play(Sfx.S.LAUNCH)
         act.window.decorView.postDelayed({ doLaunch(g) }, 2500)
@@ -500,6 +524,7 @@ class App(val act: MainActivity) {
         val top = if (!dualScreen(g)) act.topDisplayForGame() else null
         val err = Launcher.launch(act, g, store, top)
         if (err != null) { act.restoreTop(); mode = Mode.LIST; Sfx.play(Sfx.S.ERROR); say(err); return }
+        openPkg = if (g.pkg == null) playEmu?.let { Launcher.resolvePackage(act, it, store) } else null
         if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; mode = Mode.PLAY; act.enterPlay() }
         else mode = Mode.LIST
         redraw()
@@ -512,6 +537,7 @@ class App(val act: MainActivity) {
         playing = null; mode = Mode.LIST
         store.finishSession()
         act.leavePlay()
+        if (quit && store.closeEmu) act.window.decorView.postDelayed({ closeOpen() }, 1500)
         redraw()
     }
 

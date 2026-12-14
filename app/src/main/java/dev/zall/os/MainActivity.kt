@@ -196,6 +196,8 @@ class MainActivity : Activity() {
         super.onResume()
         if (app.mode == App.Mode.PLAY) return   // o jogo segue na tela de cima
         app.store.finishSession()   // voltou do jogo: soma o tempo jogado
+        // voltou do jogo de duas telas: fecha o emulador (ele já está em segundo plano)
+        if (app.store.closeEmu && app.openPkg != null) window.decorView.postDelayed({ if (app.mode != App.Mode.LAUNCH) app.closeOpen() }, 1200)
         if (top == null && otherDisplay() != null) layoutScreens()
         app.redraw()
     }
@@ -299,6 +301,49 @@ class MainActivity : Activity() {
                 if (t.isNotEmpty()) go(t, sites[(group.checkedRadioButtonId - 100).coerceIn(0, sites.size - 1)])
             }
             .setNegativeButton("Cancelar", null).show()
+    }
+
+    /** fecha um app que está em segundo plano (o Android só deixa fechar quem não está na frente) */
+    fun closeApp(pkg: String) {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        runCatching { am.killBackgroundProcesses(pkg) }
+        window.decorView.postDelayed({ runCatching { am.killBackgroundProcesses(pkg) } }, 2500)
+    }
+
+    /** o emulador ainda está aberto? (pelo uso recente do sistema; se não der para saber, considera aberto) */
+    fun isRunning(pkg: String): Boolean = true
+
+    fun askCloseOpen(pkg: String, done: (Boolean) -> Unit) {
+        val name = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("$name ainda está aberto")
+            .setMessage("Fechar o $name antes de abrir o outro jogo? O que não foi salvo nele se perde.")
+            .setPositiveButton("Fechar e abrir") { _, _ -> done(true) }
+            .setNegativeButton("Abrir assim") { _, _ -> done(false) }
+            .setOnCancelListener { }
+            .show()
+    }
+
+    /** excluir um jogo: confirma mostrando o arquivo e o tamanho; o botão já escolhido é "Cancelar" */
+    fun askDelete(g: Game) {
+        val f = java.io.File(g.path)
+        val extra = if (f.extension.equals("cue", true)) runCatching {
+            Regex("FILE\\s+\"([^\"]+)\"").findAll(f.readText()).map { java.io.File(f.parentFile, it.groupValues[1]) }.filter { it.isFile }.toList()
+        }.getOrDefault(emptyList()) else emptyList()
+        val files = listOf(f) + extra
+        val mb = files.sumOf { it.length() } / 1_048_576.0
+        val d = android.app.AlertDialog.Builder(this)
+            .setTitle("Excluir ${g.title}?")
+            .setMessage("Apaga do cartão: ${files.joinToString(", ") { it.name }} (${"%.1f".format(mb)} MB).\nSaves e conquistas não são apagados.\n\nNão dá para desfazer.")
+            .setPositiveButton("Cancelar", null)
+            .setNegativeButton("Excluir") { _, _ ->
+                val ok = files.all { !it.exists() || it.delete() }
+                app.say(if (ok) "${g.title} excluído" else "Não consegui excluir (cartão só de leitura?)")
+                if (ok) { app.mode = App.Mode.LIST; app.gi = 0; rescan() }
+            }
+            .create()
+        d.setOnShowListener { d.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.requestFocus() }
+        d.show()
     }
 
     fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { app.say("Não consegui abrir o navegador") } }

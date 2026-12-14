@@ -18,10 +18,36 @@ object Art {
 
     fun system(ctx: Context, id: String): Bitmap? = get("sys:$id") {
         runCatching { ctx.assets.open("systems/$id.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
-            ?: if (id == "lib") trophy() else null
+            ?: when (id) { "lib" -> trophy(); "free" -> gift(); else -> null }
     }
 
     /** troféu da Biblioteca, desenhado no traço da ZallEngine (tinta grossa, hachura e brilho), em 256×256 */
+    /** caixa de presente da pasta Grátis, no mesmo traço */
+    private fun gift(): Bitmap {
+        val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+        val ink = 0xFF0B0606.toInt()
+        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeJoin = android.graphics.Paint.Join.ROUND; strokeCap = android.graphics.Paint.Cap.ROUND }
+        fun box(x: Float, y: Float, w: Float, h: Float, r: Float, col: Int, sw: Float) {
+            val rc = android.graphics.RectF(x, y, x + w, y + h); fill.color = col; c.drawRoundRect(rc, r, r, fill)
+            line.color = ink; line.strokeWidth = sw; c.drawRoundRect(rc, r, r, line) }
+        // laço
+        for (m in listOf(-1f, 1f)) {
+            val p = android.graphics.Path().apply { moveTo(128f, 86f); cubicTo(128 + 70 * m, 20f, 128 + 82 * m, 92f, 128f, 86f); close() }
+            fill.color = 0xFFFFD23A.toInt(); c.drawPath(p, fill); line.color = ink; line.strokeWidth = 5f; c.drawPath(p, line)
+        }
+        box(50f, 132f, 156f, 92f, 10f, 0xFFFA5C5C.toInt(), 5f)       // caixa
+        // hachura da sombra
+        c.save(); c.clipRect(130f, 132f, 206f, 224f); line.color = 0x44000000; line.strokeWidth = 2.2f
+        var x = 100f; while (x < 260f) { c.drawLine(x, 230f, x + 60f, 120f, line); x += 6f }; c.restore()
+        line.color = ink; line.strokeWidth = 5f; c.drawRoundRect(android.graphics.RectF(50f, 132f, 206f, 224f), 10f, 10f, line)
+        box(40f, 92f, 176f, 44f, 10f, 0xFFFF7A7A.toInt(), 5f)        // tampa
+        box(114f, 92f, 28f, 132f, 4f, 0xFFFFD23A.toInt(), 4f)        // fita
+        line.color = 0xCCFFFFFF.toInt(); line.strokeWidth = 4f; c.drawLine(62f, 104f, 96f, 104f, line); c.drawLine(64f, 146f, 64f, 196f, line)
+        return b
+    }
+
     private fun trophy(): Bitmap {
         val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
         val ink = 0xFF0B0606.toInt(); val gold = 0xFFFFC42E.toInt()
@@ -75,10 +101,27 @@ object Art {
      * reduzida a poucos pixels; esticada de volta fica um desfoque suave e leve de desenhar
      */
     fun backdrop(g: Game): Bitmap? = get("BLUR:${g.key}") {
-        // só arte de fundo de verdade (nunca a capa); desfoque leve: reduz para 200 px e o desenho estica de volta
-        val src = media(g, Scraper.Kind.BACKGROUND, 480) ?: return@get null
-        val w = 200; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
-        Bitmap.createScaledBitmap(src, w, h, true)
+        // só arte de fundo de verdade (nunca a capa), na resolução da tela (640) com um desfoque bem leve
+        val src = media(g, Scraper.Kind.BACKGROUND, 1280) ?: return@get null
+        val w = 640; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
+        softBlur(Bitmap.createScaledBitmap(src, w, h, true), 2)
+    }
+
+    /** desfoque leve: média de caixa 3×3 repetida [passes] vezes */
+    private fun softBlur(b0: Bitmap, passes: Int): Bitmap {
+        val b = if (b0.isMutable) b0 else b0.copy(Bitmap.Config.ARGB_8888, true)
+        val w = b.width; val h = b.height; var px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h); var out = IntArray(w * h)
+        repeat(passes) {
+            for (y in 0 until h) for (x in 0 until w) {
+                var r = 0; var g = 0; var bl = 0; var n = 0
+                for (dy in -1..1) { val yy = y + dy; if (yy < 0 || yy >= h) continue
+                    for (dx in -1..1) { val xx = x + dx; if (xx < 0 || xx >= w) continue
+                        val p = px[yy * w + xx]; r += (p shr 16) and 255; g += (p shr 8) and 255; bl += p and 255; n++ } }
+                out[y * w + x] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (bl / n)
+            }
+            val t = px; px = out; out = t
+        }
+        b.setPixels(px, 0, w, 0, 0, w, h); return b
     }
 
     /** ícone do app Android, para jogos Android */

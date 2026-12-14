@@ -48,6 +48,9 @@ class Store(ctx: Context) {
         get() = p.getBoolean("swap_ab", false)
         set(v) = p.edit().putBoolean("swap_ab", v).apply()
 
+    var closeEmu: Boolean get() = p.getBoolean("close_emu", true); set(v) = p.edit().putBoolean("close_emu", v).apply()
+    /** visual do Início: "grid" (blocos) ou "carousel" (carrossel vertical) */
+    var homeStyle: String get() = p.getString("home_style", "grid") ?: "grid"; set(v) = p.edit().putString("home_style", v).apply()
     var emuAuto: Boolean get() = p.getBoolean("emu_auto", true); set(v) = p.edit().putBoolean("emu_auto", v).apply()
     var lastEmuCheck: Long get() = p.getLong("emu_check", 0L); set(v) = p.edit().putLong("emu_check", v).apply()
     /** versão (tag do GitHub) que o ZallOS instalou de cada emulador */
