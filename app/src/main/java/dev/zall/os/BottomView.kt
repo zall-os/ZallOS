@@ -40,6 +40,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.HOME -> home(c)
             App.Mode.LIST -> list(c)
             App.Mode.OPTIONS -> options(c)
+            App.Mode.CFG -> cfg(c)
             App.Mode.SETUP -> {
                 val st = app.steps[app.step]
                 header(c, st.title, "${app.step + 1}/${app.steps.size}", st.color, st.art)
@@ -49,6 +50,10 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
                 }, tap = app::tapOption)
             }
             App.Mode.PLAY -> play(c)
+            App.Mode.ACH -> app.game()?.let { g ->
+                header(c, "Conquistas · ${g.title}", "", Catalog.sys(g.sys)?.color, g.sys)
+                achList(c, g, 86f)
+            }
             App.Mode.LAUNCH -> launching(c)
             App.Mode.BOOT -> {}
             App.Mode.MEDIA -> media(c)
@@ -81,11 +86,13 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val msg = app.busy ?: app.installing ?: app.toast
         if (msg != null) { ui.txt(c, msg, 16f, y + 29f, 14f, Pal.text, maxW = 600f); return }
         val list = when (app.mode) {
-            App.Mode.HOME -> listOf("A" to "Abrir")
-            App.Mode.LIST -> listOf("A" to "Jogar", "Y" to "Favorito", "START" to "Imagens")
-            App.Mode.MEDIA -> listOf("A" to "Usar", "B" to "Voltar", "L/R" to "Aba")
+            App.Mode.HOME -> listOf("A" to "Abrir", "START" to "Configurações")
+            App.Mode.LIST -> listOf("A" to "Jogar", "X" to "Conquistas", "Y" to "Favorito", "START" to "Configurações")
+            App.Mode.ACH -> listOf("B" to "Voltar", "▲▼" to "Página")
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> emptyList()
             App.Mode.OPTIONS -> listOf("A" to "Selecionar", "B" to "Voltar")
+            App.Mode.CFG -> listOf("A" to "Selecionar", "◀▶" to "Mudar", "B" to "Voltar")
+            App.Mode.MEDIA -> listOf("A" to "Usar", "X" to "Buscar nome", "L/R" to "Aba", "B" to "Voltar")
             App.Mode.SETUP -> listOf("A" to "Selecionar", "B" to "Voltar")
             App.Mode.EMUS -> listOf("A" to "Instalar", "START" to "Instalar os que faltam", "B" to "Voltar")
         }
@@ -136,8 +143,8 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     /** lista rolável com o item selecionado sempre visível */
-    private fun <T> rows(c: Canvas, items: List<T>, sel: Int, rowH: Float = 58f, draw: (T, Float, Float, Boolean) -> Unit, tap: (Int) -> Unit) {
-        val top = 86f; val step = rowH + 8f
+    private fun <T> rows(c: Canvas, items: List<T>, sel: Int, rowH: Float = 58f, top: Float = 86f, draw: (T, Float, Float, Boolean) -> Unit, tap: (Int) -> Unit) {
+        val step = rowH + 8f
         val visible = ((H - 46f - top) / step).toInt().coerceAtLeast(1)
         val first = (sel - visible / 2).coerceIn(0, maxOf(0, items.size - visible))
         c.save(); c.clipRect(0f, ui.s(top - 4f), width.toFloat(), ui.s(H - 46f))
@@ -176,6 +183,26 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         }, tap = app::tapOption)
     }
 
+    private fun siteOf(type: String) = when {
+        type.startsWith("Named_") -> "libretro · " + type.removePrefix("Named_")
+        type.startsWith("sgdb-") -> "SteamGridDB · " + type.removePrefix("sgdb-")
+        else -> "ScreenScraper · $type"
+    }
+
+    private fun cfg(c: Canvas) {
+        val s = app.cfgSys()
+        val g = if (app.cfgFrom == App.Mode.LIST) app.game() else null
+        header(c, "Configurações", g?.title ?: s?.name ?: "", s?.let { app.store.sysColor(it.id, it.color) }, s?.id)
+        val col = s?.let { app.store.sysColor(it.id, it.color) } ?: 0
+        rows(c, app.cfgItems(), app.ci, draw = { o, x, y, _ ->
+            ui.txt(c, o.label, x + 16f, y + 36f, 15f, Pal.text, maxW = 330f)
+            if (o.value == "‹ ● ›") {   // amostra da cor
+                ui.txt(c, "‹", x + 540f, y + 36f, 15f, Pal.muted); ui.txt(c, "›", x + 584f, y + 36f, 15f, Pal.muted)
+                ui.round(c, x + 554f, y + 15f, 26f, 26f, 13f, col)
+            } else ui.txt(c, o.value, x + 592f, y + 36f, 13f, Pal.muted, maxW = 260f, align = Paint.Align.RIGHT)
+        }, tap = app::tapCfg)
+    }
+
     private fun emus(c: Canvas) {
         header(c, "Instalar emuladores", "fontes oficiais", 0xFF6B7585.toInt(), "opt")
         rows(c, app.emuRows(), app.ei, draw = { r, x, y, _ ->
@@ -212,8 +239,11 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.txt(c, label, x + bw / 2, 134f, 14f, Color.WHITE, maxW = bw - 8f, align = Paint.Align.CENTER)
             hit(x, 106f, bw, 44f, f)
         }
-        // conquistas
-        val y0 = 164f
+        achList(c, g, 164f)
+    }
+
+    /** lista de conquistas com emblemas e páginas (usada no painel de jogo e no X da lista) */
+    private fun achList(c: Canvas, g: Game, y0: Float) {
         val p = Cheevos.cached(g)
         when {
             !Cheevos.connected(app.store) -> ui.txt(c, "Conecte o RetroAchievements em Opções para ver as conquistas aqui.", 320f, y0 + 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
@@ -270,11 +300,24 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.txt(c, t, x + 39f, 61f, 14f, if (i == app.mediaTab) Pal.text else Pal.muted, align = Paint.Align.CENTER)
             hit(x, 42f, 78f, 28f) { app.tapTab(i) }
         }
-        ui.txt(c, "ScreenScraper", 624f, 62f, 13f, Pal.muted, align = Paint.Align.RIGHT)
+        // botão de busca por nome (X)
+        ui.card(c, 486f, 38f, 138f, 36f, 14f)
+        ui.round(c, 494f, 46f, 20f, 20f, 10f, 0xFF6B7585.toInt())
+        ui.txt(c, "X", 504f, 60f, 11f, Color.WHITE, align = Paint.Align.CENTER)
+        ui.txt(c, "Buscar nome", 520f, 61f, 13f, Pal.text)
+        hit(486f, 38f, 138f, 36f) { app.askSearch() }
         val list = app.mediaList()
-        if (list.isEmpty()) { ui.txt(c, if (app.busy != null) "Buscando imagens…" else "Nenhuma imagem deste tipo", 320f, 200f, 16f, Pal.muted, align = Paint.Align.CENTER); return }
-        rows(c, list, app.mi, rowH = 48f, draw = { m, x, y, _ ->
-            ui.txt(c, "${m.type} · ${m.region.uppercase()}", x + 16f, y + 31f, 15f, Pal.text)
+        if (app.found != null) ui.txt(c, "Resultados: ${app.foundLabel}  ·  B volta", 320f, 92f, 12f, Pal.muted, align = Paint.Align.CENTER, maxW = 600f)
+        if (list.isEmpty()) {
+            ui.txt(c, when { app.busy != null -> "Buscando imagens…"; app.found != null -> "Nada encontrado"; else -> "Nenhuma imagem deste tipo" }, 320f, 190f, 16f, Pal.muted, align = Paint.Align.CENTER)
+            if (app.busy == null) ui.txt(c, "Aperte X para procurar pelo nome do jogo (ex.: zelda)", 320f, 216f, 13f, Pal.muted, align = Paint.Align.CENTER, bold = false)
+            return
+        }
+        rows(c, list, app.mi, rowH = 64f, top = if (app.found != null) 100f else 86f, draw = { m, x, y, _ ->
+            val b = Art.remote(m.url, (56 * ui.u).toInt()) { app.redraw() }
+            if (b != null) ui.bitmap(c, b, x + 8f, y + 6f, 52f, 52f, 8f, cover = app.mediaTab != 2) else ui.round(c, x + 8f, y + 6f, 52f, 52f, 8f, Pal.track)
+            ui.txt(c, m.name.ifEmpty { m.type }, x + 72f, y + 28f, 14f, Pal.text, maxW = 510f)
+            ui.txt(c, listOf(siteOf(m.type), m.region.uppercase()).filter { it.isNotEmpty() }.joinToString(" · "), x + 72f, y + 48f, 11f, Pal.muted, bold = false, maxW = 510f)
         }, tap = app::tapMedia)
     }
 

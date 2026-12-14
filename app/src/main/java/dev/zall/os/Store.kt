@@ -51,6 +51,21 @@ class Store(ctx: Context) {
     fun flag(k: String) = p.getBoolean("flag_$k", false)
     fun setFlag(k: String) = p.edit().putBoolean("flag_$k", true).apply()
 
+    /** chave grátis da API do SteamGridDB (opcional): mais capas, logos e artes de fundo */
+    var sgdbKey: String
+        get() = p.getString("sgdb_key", "")!!
+        set(v) = p.edit().putString("sgdb_key", v).apply()
+
+    // visual por sistema (cada pasta pode ter o seu)
+    fun sysColor(id: String, def: Int) = p.getInt("sys_color_$id", def)
+    fun setSysColor(id: String, c: Int?) = p.edit().apply { if (c == null) remove("sys_color_$id") else putInt("sys_color_$id", c) }.apply()
+    /** arte do banner: "sys" (desenho do sistema), "game" (capa do último jogo) ou "none" */
+    fun sysArt(id: String) = p.getString("sys_art_$id", "sys")!!
+    fun setSysArt(id: String, v: String) = p.edit().putString("sys_art_$id", v).apply()
+    fun sysStripes(id: String) = p.getBoolean("sys_stripes_$id", true)
+    fun setSysStripes(id: String, v: Boolean) = p.edit().putBoolean("sys_stripes_$id", v).apply()
+    fun resetSys(id: String) = p.edit().remove("sys_color_$id").remove("sys_art_$id").remove("sys_stripes_$id").apply()
+
     var sounds: Boolean
         get() = p.getBoolean("sounds", true)
         set(v) = p.edit().putBoolean("sounds", v).apply()

@@ -264,6 +264,45 @@ class MainActivity : Activity() {
         }
     }
 
+    /** busca manual de capas: nome do jogo + site */
+    fun askMediaSearch(term: String, sites: List<Scraper.Site>, last: String, go: (String, Scraper.Site) -> Unit) {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val text = EditText(this).apply { hint = "nome do jogo (ex.: zelda)"; setText(term); setSingleLine(); selectAll() }
+        val group = android.widget.RadioGroup(this).apply { orientation = LinearLayout.VERTICAL }
+        sites.forEachIndexed { i, s -> group.addView(android.widget.RadioButton(this).apply { id = 100 + i; this.text = s.name }) }
+        group.check(100 + sites.indexOfFirst { it.id == last }.coerceAtLeast(0))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
+            addView(text, LinearLayout.LayoutParams(-1, -2)); addView(group) }
+        AlertDialog.Builder(this).setTitle("Buscar imagens por nome").setView(box)
+            .setPositiveButton("Buscar") { _, _ ->
+                val t = text.text.toString().trim()
+                if (t.isNotEmpty()) go(t, sites[(group.checkedRadioButtonId - 100).coerceIn(0, sites.size - 1)])
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    fun askSgdb() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val key = EditText(this).apply { hint = "chave da API"; setText(app.store.sgdbKey); setSingleLine() }
+        val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(key, LinearLayout.LayoutParams(-1, -2)) }
+        AlertDialog.Builder(this).setTitle("SteamGridDB")
+            .setMessage("Opcional e grátis: mais capas, logos e artes de fundo para os jogos que faltam. Toque em \"Pegar minha chave\", entre no site e copie a API Key.")
+            .setView(box)
+            .setPositiveButton("Salvar") { _, _ ->
+                val k = key.text.toString().trim()
+                if (k.isEmpty()) { app.store.sgdbKey = ""; app.say("Chave removida"); return@setPositiveButton }
+                app.busy = "Conferindo a chave…"; app.redraw()
+                Thread { val err = Scraper.sgdbCheck(k)
+                    runOnUiThread {
+                        app.busy = null
+                        if (err == null) { app.store.sgdbKey = k; app.say("SteamGridDB conectado ✓ · buscando capas que faltam"); app.scrapeAll(force = true) } else app.say(err)
+                        app.redraw()
+                    } }.start()
+            }
+            .setNeutralButton("Pegar minha chave") { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"))) } }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     fun askScreenScraper() {
         accountDialog("Conta ScreenScraper", "Opcional. Sem ela as capas vêm do libretro, que não pede login.",
             "usuário", "senha", app.store.ssUser, app.store.ssPass, "https://www.screenscraper.fr/membreinscription.php") { u, p ->

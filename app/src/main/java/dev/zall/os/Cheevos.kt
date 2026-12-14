@@ -67,10 +67,36 @@ object Cheevos {
 
     fun cached(g: Game): Progress? = progressCache[g.key]?.second
 
+    /** chamado quando um emblema ou progresso termina de baixar (a tela redesenha) */
+    var onUpdate: (() -> Unit)? = null
+    private val badges = HashMap<String, Bitmap?>()
+    private val loading = HashSet<String>()
+
+    /** emblema da conquista. Não bloqueia: se ainda não tem, baixa em segundo plano e avisa por onUpdate. */
     fun badge(name: String, earned: Boolean): Bitmap? {
-        val f = File(dir, "badges/$name${if (earned) "" else "_lock"}.png")
-        if (!f.exists()) runCatching { download("https://media.retroachievements.org/Badge/$name${if (earned) "" else "_lock"}.png", f) }
-        return f.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+        val id = name + if (earned) "" else "_lock"
+        synchronized(badges) { if (badges.containsKey(id)) return badges[id]; if (!loading.add(id)) return null }
+        Thread {
+            val f = File(dir, "badges/$id.png")
+            if (!f.exists()) runCatching { download("https://media.retroachievements.org/Badge/$id.png", f) }
+            val b = f.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+            synchronized(badges) { badges[id] = b; loading.remove(id) }
+            onUpdate?.invoke()
+        }.start()
+        return null
+    }
+
+    /** true quando a busca deste jogo já terminou (achou ou não) */
+    fun known(g: Game) = progressCache.containsKey(g.key)
+    private val fetching = HashSet<String>()
+
+    /** busca o progresso em segundo plano (uma vez por jogo a cada minuto) */
+    fun request(store: Store, g: Game) {
+        if (!connected(store) || !supports(g)) return
+        val fresh = progressCache[g.key]?.let { System.currentTimeMillis() - it.first < 60_000 } == true
+        if (fresh) return
+        synchronized(fetching) { if (!fetching.add(g.key)) return }
+        Thread { runCatching { progress(store, g) }; synchronized(fetching) { fetching.remove(g.key) }; onUpdate?.invoke() }.start()
     }
 
     /** hash da ROM → id do jogo, usando a lista de hashes do console (baixada uma vez por semana) */

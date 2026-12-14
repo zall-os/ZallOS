@@ -15,6 +15,8 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
     override fun onDraw(c: Canvas) {
         ui.u = width / 640f
         val now = System.currentTimeMillis()
+        // listras pelo relógio (3 px por segundo), não por quadro: outras atualizações da tela não aceleram
+        phase = (now % 12_000L) * 36f / 12_000f
         if (app.mode == App.Mode.BOOT) {
             Anim.bootTop(ui, c, width, height, now - app.bootAt)
             // "Bem-vindo, Zaluna!" embaixo do logo
@@ -24,7 +26,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         }
         if (app.mode == App.Mode.LAUNCH) { app.launching?.let { Anim.cart(ui, c, context, it, width, height, now - app.launchAt) }; postInvalidateDelayed(16); return }
         // com jogo selecionado e arte disponível: fundo com a arte do jogo, sem o quadriculado
-        val bg = if (app.mode == App.Mode.LIST || app.mode == App.Mode.MEDIA) app.game()?.takeIf { it.pkg == null }?.let { Art.backdrop(it) } else null
+        val bg = if (app.mode == App.Mode.LIST || app.mode == App.Mode.MEDIA || app.mode == App.Mode.ACH || app.mode == App.Mode.CFG && app.cfgFrom == App.Mode.LIST) app.game()?.takeIf { it.pkg == null }?.let { Art.backdrop(it) } else null
         if (bg != null) {
             c.drawColor(Pal.bg)
             ui.bitmap(c, bg, 0f, 0f, 640f, height / ui.u, cover = true)
@@ -38,20 +40,21 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
                 app.steps.indices.forEach { i -> ui.round(c, 26f + i * 26f, 300f, 20f, 8f, 4f, if (i <= app.step) st.color else Pal.track) }
             }
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> {}
-            App.Mode.LIST, App.Mode.MEDIA -> app.game()?.let { game(c, it) } ?: banner(c)
+            App.Mode.LIST, App.Mode.MEDIA, App.Mode.ACH -> app.game()?.let { game(c, it) } ?: banner(c)
             App.Mode.EMUS -> bannerOf(c, "Emuladores", "Baixados do GitHub e dos sites oficiais", 0xFF6B7585.toInt(), "opt")
+            App.Mode.CFG -> if (app.cfgFrom == App.Mode.LIST) app.game()?.let { game(c, it) } ?: banner(c) else banner(c)
             App.Mode.OPTIONS -> bannerOf(c, "Opções", "Emuladores · Contas · Capas · Sons", 0xFF6B7585.toInt(), "opt")
             App.Mode.HOME -> banner(c)
         }
         // listras do banner andam devagar (bem leve: 1 quadro a cada 80 ms só na tela inicial)
-        if (app.mode == App.Mode.HOME || app.mode == App.Mode.SETUP) { phase += 0.35f; postInvalidateDelayed(80) } // bem devagar
+        if (app.mode == App.Mode.HOME || app.mode == App.Mode.SETUP || app.mode == App.Mode.CFG) postInvalidateDelayed(100)
     }
 
     private fun banner(c: Canvas) {
         val t = app.tile() ?: return
         val count = if (t.id == "opt") "" else "${app.list(t.id).size} jogos" +
             (Catalog.sys(t.id)?.let { s -> Launcher.emuFor(app.store, s)?.let { " · ${it.name}" } } ?: "")
-        bannerOf(c, t.name, count, t.color, t.id)
+        bannerOf(c, t.name, count, t.color, t.id, Catalog.sys(t.id) != null)
         // recentes
         ui.txt(c, "JOGADOS RECENTEMENTE", 22f, 258f, 12f, Pal.muted)
         app.list("rec").take(3).forEachIndexed { i, g ->
@@ -63,10 +66,18 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         }
     }
 
-    private fun bannerOf(c: Canvas, title: String, sub: String, color: Int, art: String) {
+    private fun bannerOf(c: Canvas, title: String, sub: String, color: Int, art: String, custom: Boolean = false) {
+        val st = app.store
         ui.round(c, 0f, 0f, 640f, 230f, 0f, color)
-        ui.stripes(c, 0f, 0f, 640f, 230f, 0f, phase)
-        Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
+        if (!custom || st.sysStripes(art)) ui.stripes(c, 0f, 0f, 640f, 230f, 0f, phase)
+        when (if (custom) st.sysArt(art) else "sys") {
+            "none" -> {}
+            "game" -> app.list("rec").firstOrNull { it.sys == art }?.let { g ->
+                Art.media(g, Scraper.Kind.COVER, (170 * ui.u).toInt())?.let { b ->
+                    ui.bitmap(c, b, 446f, 30f, 170f, 170f, 20f, cover = true); ui.border(c, 446f, 30f, 170f, 170f, 20f, Pal.ink, 3f) }
+            } ?: Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
+            else -> Art.system(context, art)?.let { ui.fit(c, it, 436f, 36f, 190f, 190f) }
+        }
         ui.txt(c, title, 26f, 190f, 46f, Color.WHITE, maxW = 410f)
         ui.txt(c, sub, 26f, 214f, 15f, 0xEEFFFFFF.toInt(), maxW = 410f)
     }
@@ -84,7 +95,15 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         val x = 266f
         val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 400) else null
         var y: Float
-        if (logo != null) { ui.fit(c, logo, x, 50f, 350f, 74f); y = 140f }
+        if (logo != null) {
+            // balanço bem leve: sobe e desce 3 px e inclina um pouco, ciclo de 5 s
+            val t = (System.currentTimeMillis() % 5000L) / 5000.0 * 2 * Math.PI
+            val dy = (Math.sin(t) * 3).toFloat(); val rot = (-1.6 + Math.sin(t) * .5).toFloat()
+            c.save(); c.rotate(rot, ui.s(x + 170f), ui.s(95f))
+            ui.fit(c, logo, x, 44f + dy, 340f, 100f)   // logos já vêm sem borda transparente: todas ficam grandes
+            c.restore(); y = 156f
+            postInvalidateDelayed(50)
+        }
         else { ui.inked(c, g.title, x, 88f, if (g.title.length > 18) 24f else 30f, 0xFF7B5CFF.toInt(), 6f); y = 108f }
         // chips
         val chip1 = s?.name ?: ""; val chip2 = if (g.pkg != null) "App Android" else s?.let { Launcher.emuFor(app.store, it)?.name } ?: ""
@@ -100,11 +119,45 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             else -> TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - last).let { d -> if (d == 0L) "hoje" else if (d == 1L) "ontem" else "há $d dias" }
         })
         y += 66f
-        // conquistas (RetroAchievements entra na próxima etapa)
-        ui.card(c, x, y, 352f, 64f, 16f)
-        ui.txt(c, "🏆 Conquistas", x + 12f, y + 24f, 15f, Pal.text)
-        ui.txt(c, if (g.pkg != null) "Jogo Android: ficam dentro do próprio jogo." else "RetroAchievements chega na próxima versão.", x + 12f, y + 46f, 12f, Pal.muted, maxW = 330f, bold = false)
+        achievements(c, g, x, y)
         if (app.mode == App.Mode.MEDIA) ui.txt(c, "Escolhendo ${listOf("capa", "fundo", "logo")[app.mediaTab]}…", 134f, 300f, 12f, Pal.muted, align = android.graphics.Paint.Align.CENTER)
+    }
+
+    /** cartão de conquistas: pontos, barra de progresso e os emblemas em quadradinhos (X abre todas) */
+    private fun achievements(c: Canvas, g: Game, x: Float, y: Float) {
+        val st = app.store
+        val msg = when {
+            g.pkg != null -> "Jogo Android: as conquistas ficam dentro do próprio jogo."
+            !Cheevos.supports(g) -> "Este sistema não tem conquistas pelo ZallOS."
+            !Cheevos.connected(st) -> "Conecte o RetroAchievements em Opções para ver aqui."
+            else -> { Cheevos.request(st, g); null }
+        }
+        val p = Cheevos.cached(g)
+        val h = if (msg == null && p != null && p.list.isNotEmpty()) 120f else 64f
+        ui.card(c, x, y, 352f, h, 16f)
+        ui.txt(c, "🏆 Conquistas", x + 12f, y + 24f, 15f, Pal.text)
+        when {
+            msg != null -> ui.txt(c, msg, x + 12f, y + 46f, 12f, Pal.muted, maxW = 330f, bold = false)
+            !Cheevos.known(g) -> ui.txt(c, "Buscando no RetroAchievements…", x + 12f, y + 46f, 12f, Pal.muted, bold = false)
+            p == null -> ui.txt(c, "Jogo não encontrado no RetroAchievements (ROM diferente?).", x + 12f, y + 46f, 12f, Pal.muted, maxW = 330f, bold = false)
+            p.list.isEmpty() -> ui.txt(c, "Este jogo não tem conquistas.", x + 12f, y + 46f, 12f, Pal.muted, bold = false)
+            else -> {
+                ui.txt(c, "${p.got}/${p.list.size} · ${p.points}/${p.total} pts", x + 340f, y + 24f, 12f, Pal.muted, align = android.graphics.Paint.Align.RIGHT)
+                ui.round(c, x + 12f, y + 34f, 328f, 8f, 4f, Pal.track)
+                if (p.got > 0) ui.round(c, x + 12f, y + 34f, 328f * p.got / p.list.size, 8f, 4f, 0xFFFFB800.toInt())
+                // até 9 quadradinhos: primeiro as ganhas, depois as que faltam
+                val show = (p.list.filter { it.earned } + p.list.filter { !it.earned }).take(9)
+                show.forEachIndexed { i, a ->
+                    val bx = x + 12f + i * 36.5f; val by = y + 52f
+                    val b = Cheevos.badge(a.badge, a.earned)
+                    if (b != null) ui.bitmap(c, b, bx, by, 32f, 32f, 7f) else ui.round(c, bx, by, 32f, 32f, 7f, Pal.track)
+                    if (a.earned) ui.border(c, bx, by, 32f, 32f, 7f, 0xFFFFB800.toInt(), 2f)
+                }
+                ui.round(c, x + 12f, y + 94f, 20f, 18f, 9f, 0xFF6B7585.toInt())
+                ui.txt(c, "X", x + 22f, y + 107f, 11f, android.graphics.Color.WHITE, align = android.graphics.Paint.Align.CENTER)
+                ui.txt(c, "ver todas as conquistas", x + 38f, y + 108f, 12f, Pal.muted, bold = false)
+            }
+        }
     }
 
     private fun stat(c: Canvas, x: Float, y: Float, label: String, value: String) {

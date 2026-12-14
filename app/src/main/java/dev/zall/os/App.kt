@@ -7,7 +7,7 @@ import android.view.View
 class App(val act: MainActivity) {
     val store = Store(act)
 
-    enum class Mode { BOOT, SETUP, HOME, LIST, OPTIONS, MEDIA, EMUS, LAUNCH, PLAY }
+    enum class Mode { BOOT, SETUP, HOME, LIST, OPTIONS, MEDIA, EMUS, LAUNCH, PLAY, ACH, CFG }
     data class Tile(val id: String, val name: String, val short: String, val color: Int)
     data class Opt(val label: String, val value: String = "", val cycle: Boolean = false, val run: (Int) -> Unit)
 
@@ -35,7 +35,7 @@ class App(val act: MainActivity) {
 
     // ---------- dados ----------
     fun all() = games.values.flatten()
-    fun tiles(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, it.color) } +
+    fun tiles(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, store.sysColor(it.id, it.color)) } +
         listOf(Tile("rec", "Recentes", "⟲", 0xFF20A4B8.toInt()), Tile("fav", "Favoritos", "★", 0xFFFFB800.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
     fun tile() = tiles().getOrNull(si)
     fun list(id: String): List<Game> = when (id) {
@@ -45,7 +45,33 @@ class App(val act: MainActivity) {
     }
     fun game(): Game? = tile()?.let { list(it.id).getOrNull(gi) }
     fun mediaKind() = Scraper.Kind.values()[mediaTab]
-    fun mediaList(): List<Scraper.Media> = game()?.let { Scraper.candidates(it, mediaKind()) } ?: emptyList()
+    fun mediaList(): List<Scraper.Media> = found ?: game()?.let { Scraper.candidates(it, mediaKind()) } ?: emptyList()
+    /** resultado da busca manual (null = mostrando o que foi achado automaticamente) */
+    var found: List<Scraper.Media>? = null; var foundLabel = ""
+    private var lastTerm = ""; private var lastSite = ""
+
+    /** X na tela de imagens: buscar por nome em um site */
+    fun askSearch() {
+        val g = game() ?: return
+        val sites = Scraper.sites(store, g)
+        if (sites.isEmpty()) { say("Sem site de imagens para este sistema"); return }
+        act.askMediaSearch(lastTerm.ifEmpty { g.title.substringBefore(" (").substringBefore(" [") }, sites, lastSite) { term, site -> searchMedia(term, site) }
+    }
+
+    fun searchMedia(term: String, site: Scraper.Site) {
+        val g = game() ?: return; val k = mediaKind()
+        lastTerm = term; lastSite = site.id
+        busy = "Procurando \"$term\" no ${site.name}…"; redraw()
+        Thread {
+            val r = runCatching { Scraper.search(store, g, k, term, site.id) }
+            act.runOnUiThread {
+                busy = null
+                r.onSuccess { found = it; foundLabel = "\"$term\" · ${site.name}"; mi = 0; if (it.isEmpty()) say("Nada encontrado para \"$term\"") }
+                r.onFailure { say("Falha na busca: ${it.message}") }
+                redraw()
+            }
+        }.start()
+    }
 
     /** DS e 3DS usam as duas telas; o resto (e jogos Android) abre só na de cima. */
     fun dualScreen(g: Game) = g.sys == "nds" || g.sys == "3ds"
@@ -85,6 +111,7 @@ class App(val act: MainActivity) {
             3 -> listOf(Opt("Conta RetroAchievements", if (Cheevos.connected(store)) "✓ ${store.raUser}" else "entrar ›") { act.askRetroAchievements() })
             4 -> listOf(
                 Opt("Baixar capas agora", covers ?: "›") { scrapeAll(force = true) },
+                Opt("SteamGridDB (opcional, mais capas)", if (store.sgdbKey.isEmpty()) "›" else "✓ conectada") { act.askSgdb() },
                 Opt("Conta ScreenScraper (opcional)", if (store.ssUser.isEmpty()) "›" else "✓ ${store.ssUser}") { act.askScreenScraper() },
             )
             else -> listOf(Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓" else "›") { act.openHomeSettings() })
@@ -106,6 +133,7 @@ class App(val act: MainActivity) {
             Opt("Conta RetroAchievements", if (Cheevos.connected(store)) "✓ ${store.raUser}" else "não conectada ›") { act.askRetroAchievements() },
             Opt("Capas, fundos e logos", if (Scraper.screenScraper(store)) "ScreenScraper" else "libretro (sem login)") { },
             Opt("Conta ScreenScraper", if (store.ssUser.isEmpty()) "opcional ›" else "✓ ${store.ssUser}") { act.askScreenScraper() },
+            Opt("Chave SteamGridDB", if (store.sgdbKey.isEmpty()) "opcional ›" else "✓ conectada") { act.askSgdb() },
             Opt("Baixar capas agora", covers ?: "›") { scrapeAll(force = true) },
             Opt("Baixar capas sozinho", if (store.autoScrape) "‹ Sim ›" else "‹ Não ›", true) { store.autoScrape = !store.autoScrape },
             Opt("Wi-Fi", "›") { act.openWifi() },
@@ -158,9 +186,9 @@ class App(val act: MainActivity) {
         }
         when (r) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
-            "A" -> confirm(); "B" -> back(); "Y" -> fav(); "START" -> start()
-            "L" -> if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0 } else if (mode == Mode.LIST) move(-1, 0)
-            "R" -> if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0 } else if (mode == Mode.LIST) move(1, 0)
+            "A" -> confirm(); "B" -> back(); "Y" -> fav(); "START" -> start(); "X" -> if (mode == Mode.MEDIA) askSearch() else openAchievements()
+            "L" -> if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
+            "R" -> if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
         }
         redraw(); return true
     }
@@ -181,8 +209,14 @@ class App(val act: MainActivity) {
                 else oi = (oi + dy).coerceIn(0, o.size - 1)
             }
             Mode.SETUP -> oi = (oi + dy).coerceIn(0, setupItems().size - 1)
+            Mode.CFG -> {
+                val o = cfgItems()
+                if (dx != 0) o.getOrNull(ci)?.takeIf { it.cycle }?.run?.invoke(dx)
+                else ci = (ci + dy).coerceIn(0, maxOf(0, o.size - 1))
+            }
+            Mode.ACH -> if (dy != 0 || dx != 0) achPage = maxOf(0, achPage + dy + dx)
             Mode.EMUS -> ei = (ei + dy).coerceIn(0, maxOf(0, emuRows().size - 1))
-            Mode.MEDIA -> { if (dx != 0) { mediaTab = (mediaTab + dx + 3) % 3; mi = 0 } else mi = (mi + dy).coerceIn(0, maxOf(0, mediaList().size - 1)) }
+            Mode.MEDIA -> { if (dx != 0) { mediaTab = (mediaTab + dx + 3) % 3; mi = 0; found = null } else mi = (mi + dy).coerceIn(0, maxOf(0, mediaList().size - 1)) }
             else -> {}
         }
     }
@@ -203,6 +237,7 @@ class App(val act: MainActivity) {
             Mode.EMUS -> emuRows().getOrNull(ei)?.let { installEmus(listOf(it.emu)) }
             Mode.SETUP -> setupItems().getOrNull(oi)?.run?.invoke(1)
             Mode.OPTIONS -> options().getOrNull(oi)?.run?.invoke(1)
+            Mode.CFG -> cfgItems().getOrNull(ci)?.run?.invoke(1)
             Mode.MEDIA -> chooseMedia()
             else -> {}
         }
@@ -210,23 +245,79 @@ class App(val act: MainActivity) {
 
     fun back() {
         if (mode == Mode.SETUP) { if (step > 0) { step--; oi = 0 }; return }
-        mode = when (mode) { Mode.EMUS -> if (store.setupDone) Mode.OPTIONS else Mode.SETUP; Mode.MEDIA -> Mode.LIST; Mode.LIST, Mode.OPTIONS -> Mode.HOME; else -> mode }
+        if (mode == Mode.MEDIA && found != null) { found = null; mi = 0; return }
+        mode = when (mode) { Mode.CFG -> cfgFrom; Mode.ACH -> Mode.LIST; Mode.EMUS -> if (store.setupDone) Mode.OPTIONS else Mode.SETUP; Mode.MEDIA -> Mode.LIST; Mode.LIST, Mode.OPTIONS -> Mode.HOME; else -> mode }
+    }
+
+    /** X na lista de jogos (ou tocar em "Conquistas"): todas as conquistas do jogo na tela de baixo */
+    fun openAchievements() {
+        if (mode != Mode.LIST) return
+        val g = game() ?: return
+        when {
+            !Cheevos.connected(store) -> say("Conecte o RetroAchievements em Opções")
+            !Cheevos.supports(g) -> say("Este sistema não tem conquistas pelo ZallOS")
+            else -> { achPage = 0; mode = Mode.ACH; Cheevos.request(store, g) }
+        }
     }
 
     fun fav() { if (mode == Mode.LIST) game()?.let { store.toggleFav(it.key) } }
 
+    // ---------- START: configurações do jogo e do sistema (cada pasta com o seu visual) ----------
+    var ci = 0; var cfgFrom = Mode.HOME
+    val palette = listOf(0xFF7B5CFF, 0xFFE04848, 0xFFF2843A, 0xFFF2B316, 0xFF21B573, 0xFF20A4B8, 0xFF3D7BE0, 0xFFD84FB0, 0xFF6B7585, 0xFF2B2F3A).map { it.toInt() }
+    fun cfgSys(): Sys? = tile()?.let { Catalog.sys(it.id) } ?: game()?.let { Catalog.sys(it.sys) }
+
+    fun cfgItems(): List<Opt> {
+        val o = mutableListOf<Opt>()
+        val g = if (cfgFrom == Mode.LIST) game() else null
+        if (g != null && g.pkg == null) {
+            o += Opt("Capa, fundo e logo do jogo", "›") { openMedia(g) }
+            o += Opt("Buscar imagens deste jogo de novo", "›") { rescrape(g) }
+            if (Cheevos.supports(g)) o += Opt("Conquistas", "X ›") { mode = Mode.LIST; openAchievements() }
+            o += Opt(if (store.isFav(g.key)) "Tirar dos favoritos" else "Pôr nos favoritos", "Y") { store.toggleFav(g.key) }
+        }
+        val s = cfgSys() ?: return o
+        val emus = s.emus.filter { it in Catalog.emus }
+        Launcher.emuFor(store, s)?.let { cur ->
+            o += Opt("Emulador · ${s.short}", if (emus.size > 1) "‹ ${cur.name} ›" else cur.name, emus.size > 1) { d ->
+                if (emus.size > 1) store.setEmu(s.id, emus[(emus.indexOf(cur.id) + d + emus.size) % emus.size]) }
+        }
+        val col = store.sysColor(s.id, s.color)
+        o += Opt("Cor de ${s.short}", "‹ ● ›", true) { d ->
+            val i = palette.indexOf(col).let { if (it < 0) 0 else it }
+            store.setSysColor(s.id, palette[(i + d + palette.size) % palette.size]) }
+        val arts = listOf("sys" to "desenho do sistema", "game" to "capa do último jogo", "none" to "sem arte")
+        val ai = arts.indexOfFirst { it.first == store.sysArt(s.id) }.coerceAtLeast(0)
+        o += Opt("Arte do banner", "‹ ${arts[ai].second} ›", true) { d -> store.setSysArt(s.id, arts[(ai + d + arts.size) % arts.size].first) }
+        o += Opt("Listras no banner", if (store.sysStripes(s.id)) "‹ Sim ›" else "‹ Não ›", true) { store.setSysStripes(s.id, !store.sysStripes(s.id)) }
+        o += Opt("Visual padrão de ${s.short}", "›") { store.resetSys(s.id); say("Visual de ${s.name} restaurado") }
+        return o
+    }
+
+    fun openCfg() {
+        val t = tile() ?: return
+        if (mode == Mode.HOME && (t.id == "opt" || Catalog.sys(t.id) == null && t.id != "rec" && t.id != "fav")) return
+        if (mode == Mode.HOME && Catalog.sys(t.id) == null) { say("Abra um jogo e aperte START"); return }
+        cfgFrom = mode; ci = 0; mode = Mode.CFG
+    }
+
+    private fun openMedia(g: Game) {
+        if (!Scraper.supports(g)) { say("Sem fonte de imagens para este sistema"); return }
+        mode = Mode.MEDIA; mediaTab = 0; mi = 0; found = null; lastTerm = ""
+        if (Scraper.candidates(g, Scraper.Kind.COVER).isEmpty()) rescrape(g) { ok -> if (!ok && mode == Mode.MEDIA) askSearch() }
+    }
+
+    private fun rescrape(g: Game, then: ((Boolean) -> Unit)? = null) {
+        busy = "Buscando imagens de ${g.title}…"
+        Thread { val ok = runCatching { Scraper.scrapeGame(store, g) }.getOrDefault(false); Scraper.Kind.values().forEach { Art.forget(g, it) }
+            act.runOnUiThread { busy = null
+                say(if (ok) "Imagens atualizadas ✓" else "Não achei pelo nome do arquivo · aperte X para buscar por nome")
+                redraw(); then?.invoke(ok) } }.start()
+    }
+
     fun start() {
         if (mode == Mode.EMUS) { val m = Installer.missing(act, this); if (m.isEmpty()) say("Nenhum emulador faltando") else installEmus(m); return }
-        if (mode != Mode.LIST) return
-        val g = game() ?: return
-        if (g.pkg != null) { say("Jogos Android usam o ícone do próprio app"); return }
-        if (!Scraper.supports(g)) { say("Sem fonte de imagens para este sistema"); return }
-        mode = Mode.MEDIA; mediaTab = 0; mi = 0
-        if (Scraper.candidates(g, Scraper.Kind.COVER).isEmpty()) {
-            busy = "Buscando imagens de ${g.title}…"
-            Thread { val ok = runCatching { Scraper.scrapeGame(store, g) }.getOrDefault(false); Scraper.Kind.values().forEach { Art.forget(g, it) }
-                act.runOnUiThread { busy = null; if (!ok) say("Não achei imagens deste jogo (${Scraper.sourceName(store)})"); redraw() } }.start()
-        }
+        if (mode == Mode.HOME || mode == Mode.LIST) { openCfg(); return }
     }
 
     // ---------- abrir jogo: cartucho na tela de cima, depois o emulador ----------
@@ -261,7 +352,7 @@ class App(val act: MainActivity) {
 
     private fun chooseMedia() {
         val g = game() ?: return; val m = mediaList().getOrNull(mi) ?: return; val k = mediaKind()
-        busy = "Baixando ${m.type} (${m.region})…"; redraw()
+        busy = "Baixando ${m.name.ifEmpty { m.type }}…"; redraw()
         Thread { val ok = runCatching { Scraper.choose(m, g, k) }.isSuccess; Art.forget(g, k)
             act.runOnUiThread { busy = null; say(if (ok) "Imagem trocada" else "Falha ao baixar"); redraw() } }.start()
     }
@@ -272,7 +363,7 @@ class App(val act: MainActivity) {
         if (!act.online()) { if (force) say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
         val list = all()
         Thread {
-            Scraper.scrapeMissing(store, list) { d, t, name ->
+            Scraper.scrapeMissing(store, list, force) { d, t, name ->
                 act.runOnUiThread { covers = if (d < t) "Capas $d/$t" else null; if (d >= t) { Art.clear(); if (force && t == 0) say("Todos os jogos já têm capa") }; redraw() }
             }
         }.start()
@@ -325,8 +416,9 @@ class App(val act: MainActivity) {
     // ---------- toque ----------
     fun tapTile(i: Int) { if (mode != Mode.HOME) return; if (i == si) confirm() else si = i; redraw() }
     fun tapGame(i: Int) { if (mode != Mode.LIST) return; if (i == gi) confirm() else gi = i; redraw() }
+    fun tapCfg(i: Int) { if (i == ci) confirm() else ci = i; redraw() }
     fun tapOption(i: Int) { if (i == oi) confirm() else oi = i; redraw() }
     fun tapMedia(i: Int) { if (i == mi) confirm() else mi = i; redraw() }
     fun tapEmu(i: Int) { if (i == ei) confirm() else ei = i; redraw() }
-    fun tapTab(i: Int) { mediaTab = i; mi = 0; redraw() }
+    fun tapTab(i: Int) { mediaTab = i; mi = 0; found = null; redraw() }
 }

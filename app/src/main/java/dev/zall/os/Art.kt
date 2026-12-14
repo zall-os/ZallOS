@@ -21,7 +21,19 @@ object Art {
     }
 
     /** o tamanho entra na chave: a miniatura da lista não pode ser reaproveitada esticada na capa grande */
-    fun media(g: Game, k: Scraper.Kind, maxPx: Int = 480): Bitmap? = get("${k.name}:${g.key}:$maxPx") { decode(Scraper.file(g, k), maxPx) }
+    fun media(g: Game, k: Scraper.Kind, maxPx: Int = 480): Bitmap? = get("${k.name}:${g.key}:$maxPx") {
+        decode(Scraper.file(g, k), maxPx)?.let { if (k == Scraper.Kind.LOGO) trim(it) else it }
+    }
+
+    /** corta a borda transparente da logo (muitas vêm com sobra e ficariam pequenas) */
+    private fun trim(b: Bitmap): Bitmap {
+        val w = b.width; val h = b.height; val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h)
+        var l = w; var t = h; var r = -1; var bo = -1
+        for (y in 0 until h) for (x in 0 until w) if ((px[y * w + x] ushr 24) > 16) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > bo) bo = y }
+        if (r < l || bo < t) return b
+        if (l == 0 && t == 0 && r == w - 1 && bo == h - 1) return b
+        return Bitmap.createBitmap(b, l, t, r - l + 1, bo - t + 1)
+    }
 
     /**
      * fundo da tela de cima: a imagem de fundo escolhida, ou a própria capa (arte do jogo),
@@ -46,6 +58,31 @@ object Art {
         val p = "${k.name}:${g.key}:"
         cache.snapshot().keys.filter { it.startsWith(p) }.forEach { cache.remove(it) }
         missing.removeAll { it.startsWith(p) }
+    }
+
+    /** miniatura de uma imagem da internet (prévia na busca de capas); baixa em segundo plano e chama [done] */
+    private val remoteLoading = HashSet<String>()
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+    fun remote(url: String, maxPx: Int, done: () -> Unit): Bitmap? {
+        val key = "URL:$url"
+        cache.get(key)?.let { return it }
+        if (key in missing) return null
+        synchronized(remoteLoading) { if (!remoteLoading.add(key)) return null }
+        pool.execute {
+            val b = runCatching {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 10_000; c.readTimeout = 15_000; c.setRequestProperty("User-Agent", "ZallOS")
+                val bytes = try { c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+                var s = 1; while (minOf(o.outWidth, o.outHeight) / (s * 2) >= maxPx) s *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = s })
+            }.getOrNull()
+            if (b == null) missing += key else cache.put(key, b)
+            synchronized(remoteLoading) { remoteLoading.remove(key) }
+            done()
+        }
+        return null
     }
 
     private inline fun get(key: String, load: () -> Bitmap?): Bitmap? {
