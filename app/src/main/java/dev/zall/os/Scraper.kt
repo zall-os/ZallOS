@@ -185,7 +185,8 @@ object Scraper {
             val arr = runCatching { sgdbGet(key, path).optJSONArray("data") }.getOrNull() ?: return
             val list = (0 until arr.length()).map { arr.getJSONObject(it) }
                 .filter { !it.optBoolean("nsfw") && !it.optBoolean("humor") }
-                .sortedByDescending { it.optInt("upvotes") - it.optInt("downvotes") }   // a mais votada primeiro
+                // a mais votada primeiro; logos pequenas (menos de 400 px) vão para o fim, porque ficam serrilhadas ampliadas
+                .sortedWith(compareByDescending<JSONObject> { type != "sgdb-logo" || it.optInt("width") >= 400 }.thenByDescending { it.optInt("upvotes") - it.optInt("downvotes") })
             for (o in list.take(max)) {
                 out += JSONObject().put("type", type).put("region", o.optString("style")).put("url", o.optString("url")).put("name", g.title)
             }

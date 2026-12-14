@@ -110,7 +110,8 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         val H = height / ui.u
         thumb(c, g, 22f, 20f, 250f)
         val x = 294f; val w = 324f
-        val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720) else null
+        // logo pequena demais (ampliada fica serrilhada): usa o nome escrito, que sai sempre nítido
+        val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720)?.takeIf { it.width >= 240 || it.height >= 120 } else null
         if (logo != null) {
             // balanço leve: só sobe e desce 3 px (ciclo de 5 s). Sem girar: girar a imagem deixava as bordas serrilhadas.
             // A logo é reduzida uma vez, com qualidade, já no tamanho da tela; depois só é deslocada.
