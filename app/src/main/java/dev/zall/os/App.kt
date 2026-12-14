@@ -586,11 +586,8 @@ class App(val act: MainActivity) {
     private fun raKill(pkg: String, done: (() -> Unit)? = null) = Thread {
         if (Saves.running()) {
             RaCmd.send("QUIT"); Thread.sleep(1200)
-            if (Saves.running()) runCatching {
-                act.startActivity(android.content.Intent().setClassName(pkg, "com.retroarch.browser.retroactivity.RetroActivityFuture")
-                    .putExtra("ROM", "/zallos/fechar").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                Thread.sleep(1500)
-            }
+            // não manda mais "abrir outro jogo" (isso jogava o RetroArch na tela de baixo); usa o fechamento normal do sistema
+            if (Saves.running()) { act.runOnUiThread { act.closeApp(pkg) }; Thread.sleep(3000) }
         }
         done?.let { act.runOnUiThread(it) }
     }.start()
@@ -602,7 +599,7 @@ class App(val act: MainActivity) {
         playing = null; mode = Mode.LIST
         store.finishSession()
         act.leavePlay()
-        if (raPkg != null) act.window.decorView.postDelayed({ raKill(raPkg) { act.bringFront() } }, 600)
+        if (raPkg != null && store.closeEmu) act.window.decorView.postDelayed({ raKill(raPkg) }, 600)
         else if (quit && store.closeEmu) act.window.decorView.postDelayed({ closeOpen() }, 1500)
         redraw()
     }
