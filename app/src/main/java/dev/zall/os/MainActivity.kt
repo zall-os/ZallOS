@@ -295,22 +295,26 @@ class MainActivity : Activity() {
     }
 
     /** liga as conquistas dentro do RetroArch: pede a senha uma vez, troca por um token e esquece a senha */
-    fun askRaGameLogin(then: (() -> Unit)? = null) {
+    fun askRaGameLogin(then: (() -> Unit)? = null, error: String? = null) {
         if (app.store.raUser.isEmpty()) { askRetroAchievements(); return }
         val pad = (16 * resources.displayMetrics.density).toInt()
         val pw = EditText(this).apply { hint = "senha do RetroAchievements"; setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0); addView(pw, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this).setTitle("Conquistas dentro do jogo")
-            .setMessage("Para o RetroArch desbloquear as conquistas enquanto você joga, entre uma vez como ${app.store.raUser}. A senha não é guardada: o ZallOS só guarda o token de acesso que o RetroAchievements devolve.")
-            .setView(box)
+        val msg = (if (error != null) "⚠ $error\n\n" else "") +
+            "Para o RetroArch desbloquear as conquistas enquanto você joga, entre uma vez como ${app.store.raUser}. A senha não é guardada: o ZallOS só guarda o token de acesso que o RetroAchievements devolve."
+        AlertDialog.Builder(this).setTitle(if (error != null) "Senha não aceita" else "Conquistas dentro do jogo")
+            .setMessage(msg).setView(box).setCancelable(false)
             .setPositiveButton("Entrar") { _, _ ->
-                val p = pw.text.toString(); if (p.isEmpty()) { then?.invoke(); return@setPositiveButton }
+                val p = pw.text.toString()
+                if (p.isEmpty()) { askRaGameLogin(then, "Digite a senha"); return@setPositiveButton }
                 app.busy = "Entrando no RetroAchievements…"; app.redraw()
                 Thread { val err = Cheevos.gameLogin(app.store, p)
-                    runOnUiThread { app.busy = null; app.say(err ?: "Conquistas ligadas no RetroArch ✓"); app.redraw(); then?.invoke() } }.start()
+                    runOnUiThread { app.busy = null; app.redraw()
+                        // senha errada: pergunta de novo (até acertar ou escolher seguir sem entrar)
+                        if (err != null) askRaGameLogin(then, err) else { app.say("Conquistas ligadas no RetroArch ✓"); then?.invoke() } } }.start()
             }
-            .setNegativeButton("Agora não") { _, _ -> then?.invoke() }
+            .setNegativeButton("Seguir sem entrar") { _, _ -> then?.invoke() }
             .show()
     }
 
