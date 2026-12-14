@@ -124,6 +124,28 @@ class MainActivity : Activity() {
             .onFailure { app.say("Não consegui abrir: ${it.message}") }
     }
 
+    /** não achou jogos: pergunta onde estão */
+    private fun askGamesFolder() {
+        AlertDialog.Builder(this).setTitle("Não achei seus jogos")
+            .setMessage("Procurei na pasta Roms da memória e do cartão. Se o cartão acabou de ligar, tente de novo; ou escolha a pasta onde estão as pastas dos sistemas (gba, nds, psx…).")
+            .setPositiveButton("Procurar de novo") { _, _ -> rescan() }
+            .setNeutralButton("Escolher a pasta") { _, _ -> runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 7731) } }
+            .setNegativeButton("Entrar assim", null).show()
+    }
+
+    @Deprecated("API antiga, mas simples aqui")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 7731 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        // content://…/tree/primary:Roms  ou  …/tree/1234-ABCD:roms  →  caminho de arquivo
+        val id = android.provider.DocumentsContract.getTreeDocumentId(uri)
+        val vol = id.substringBefore(':'); val rel = id.substringAfter(':', "")
+        val base = if (vol.equals("primary", true)) "/storage/emulated/0" else "/storage/$vol"
+        val dir = java.io.File(base, rel)
+        app.store.setRoots(listOf(dir)); app.say("Procurando em ${dir.path}"); rescan()
+    }
+
     fun leavePlay() {
         watcher?.interrupt(); watcher = null
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -273,7 +295,7 @@ class MainActivity : Activity() {
 
     override fun onRestart() { super.onRestart(); if (pendingScan && hasStorage()) { pendingScan = false; Catalog.load(this); rescan() } }
 
-    fun rescan() {
+    fun rescan(attempt: Int = 0) {
         app.scanning = true; app.redraw()
         val before = app.all().size
         Thread {
@@ -281,7 +303,11 @@ class MainActivity : Activity() {
             if (!app.store.flag("bg_v3")) { runCatching { java.io.File(Catalog.userDir(), "media").listFiles()?.forEach { java.io.File(it, "backgrounds").deleteRecursively() } }; app.store.setFlag("bg_v3") }
             val found = runCatching { Scanner.scan(this, app.store.roots(this)) }.getOrDefault(emptyMap())
             runOnUiThread {
+                // ao ligar o console o cartão demora a montar: sem jogos, tenta de novo por ~20 s antes de entrar
+                val roms = found.keys.any { it != "and" }
+                if (!roms && app.mode == App.Mode.BOOT && attempt < 10) { window.decorView.postDelayed({ rescan(attempt + 1) }, 2000); return@runOnUiThread }
                 app.games = found; app.scanning = false
+                if (!roms && attempt >= 10) askGamesFolder()
                 if (app.si >= app.tiles().size) app.si = 0
                 // primeira vez com jogos e emuladores faltando: abre a tela de instalar
                 if (!app.store.emusOffered && Installer.missing(this, app).isNotEmpty()) {

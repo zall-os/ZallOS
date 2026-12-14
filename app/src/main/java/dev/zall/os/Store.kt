@@ -149,6 +149,8 @@ class Store(ctx: Context) {
         get() = p.getBoolean("swap", false)
         set(v) = p.edit().putBoolean("swap", v).apply()
 
+    fun setRoots(list: List<File>) = p.edit().putString("roots", list.joinToString("\n") { it.path }).apply()
+
     /** Pastas "Roms" na memória interna e em cada cartão. */
     fun roots(ctx: Context): List<File> {
         val custom = p.getString("roots", null)

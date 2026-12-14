@@ -39,8 +39,8 @@ object Ppsspp {
             "ShowFPSCounter" to "0",
             "DisplayStretch" to "False",
             "DisplayIntegerScale" to "False",
-            "DisplayAspectRatio" to "0.800000",
-            "DisplayScale" to "1.060000",
+            "DisplayAspectRatio" to "0.770000",
+            "DisplayScale" to "1.000000",
             "DisplayOffsetX" to "0.500000",
             "DisplayOffsetY" to "0.500000",
         ),
@@ -48,19 +48,26 @@ object Ppsspp {
         "DisplayLayout.Landscape" to linkedMapOf(
             "DisplayStretch" to "False",
             "DisplayIntegerScale" to "False",
-            "DisplayAspectRatio" to "0.800000",
-            "DisplayScale" to "1.060000",
+            "DisplayAspectRatio" to "0.770000",
+            "DisplayScale" to "1.000000",
             "DisplayOffsetX" to "0.500000",
             "DisplayOffsetY" to "0.500000",
         ),
+        // sem botões de toque por cima do jogo (o RG DS tem controle)
+        "Control" to linkedMapOf("ShowTouchControls" to "False"),
+        "TouchControls.Landscape" to linkedMapOf("ShowTouchControls" to "False"),
         "Sound" to linkedMapOf(
             "AudioLatency" to "1",
         ),
     )
 
     /** lugares onde o PPSSPP costuma guardar a configuração (pasta PSP escolhida no primeiro uso) */
-    private fun candidates(): List<File> {
-        val sd = Environment.getExternalStorageDirectory()
+    private fun candidates(): List<File> =
+        // memória interna e cada cartão (/storage/XXXX-XXXX)
+        (listOf(Environment.getExternalStorageDirectory()) + (File("/storage").listFiles()?.filter { it.isDirectory && it.name != "emulated" && it.name != "self" && it.canRead() } ?: emptyList()))
+            .flatMap { candidatesIn(it) }
+
+    private fun candidatesIn(sd: File): List<File> {
         return listOf("PSP", "ppsspp/PSP", "Roms/PSP", "Roms/psp", "Emulation/PSP")
             .map { File(sd, "$it/SYSTEM/ppsspp.ini") } +
             (sd.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" }

@@ -396,7 +396,7 @@ class App(val act: MainActivity) {
     fun endBoot() {
         if (mode != Mode.BOOT) return
         // espera achar os jogos do cartão (no máximo 30 s)
-        if (scanning && System.currentTimeMillis() - bootAt < 30_000) return
+        if (scanning && System.currentTimeMillis() - bootAt < 45_000) return
         if (!store.setupDone) { mode = Mode.SETUP; step = 0; oi = 0 } else mode = Mode.HOME
         redraw()
     }
