@@ -17,7 +17,10 @@ object Scanner {
             val found = LinkedHashMap<String, Game>()
             for (root in roots) for (folder in s.folders) {
                 val dir = File(root, folder)
+                if (s.id == "ps1" && dir.isDirectory) runCatching { Disc.fixFolder(dir) }
                 val files = dir.listFiles() ?: continue
+                val listed = if (s.id == "ps1") files.filter { it.extension.equals("m3u", true) }
+                    .flatMap { m -> runCatching { m.readLines().map { it.trim().lowercase() } }.getOrDefault(emptyList()) }.toSet() else emptySet()
                 for (f in files) {
                     // jogo montado pelo kit do Pocket Native: pasta <title id> com game.3ds dentro
                     if (s.id == "3ds" && f.isDirectory && File(f, "game.3ds").isFile) {
@@ -28,6 +31,8 @@ object Scanner {
                     if (!f.isFile || f.name.startsWith(".")) continue
                     if (f.extension.lowercase() !in s.exts) continue
                     // .cue/.bin: mostra só o .cue (ou .m3u) para não repetir o jogo
+                    // disco que já está numa lista .m3u: mostra só a lista
+                    if (s.id == "ps1" && !f.extension.equals("m3u", true) && listed.contains(f.name.lowercase())) continue
                     if (s.id == "ps1" && f.extension.equals("bin", true)) {
                         // .bin sozinho (sem .cue e sem lista .m3u na pasta) também aparece; o .cue é criado ao abrir
                         val hasCue = File(f.parentFile, f.nameWithoutExtension + ".cue").isFile
