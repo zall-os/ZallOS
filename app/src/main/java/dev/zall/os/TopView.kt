@@ -109,6 +109,9 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         app.wantBackground(g)
         val H = height / ui.u
         thumb(c, g, 22f, 20f, 250f)
+        // já deixa carregando o jogo de cima e o de baixo na lista: ao passar, aparecem na hora
+        if (app.mode == App.Mode.LIST) app.tile()?.let { t -> val l = app.list(t.id)
+            for (n in listOf(app.gi + 1, app.gi - 1)) l.getOrNull(n)?.takeIf { it.pkg == null }?.let { Art.media(it, Scraper.Kind.COVER, (250 * ui.u).toInt()); Art.backdrop(it) } }
         val x = 294f; val w = 324f
         // logo pequena demais (ampliada fica serrilhada): usa o nome escrito, que sai sempre nítido
         val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720)?.takeIf { it.width >= 240 || it.height >= 120 } else null
@@ -122,7 +125,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             val fitted = logoFit?.takeIf { logoSrc === logo && it.width == tw && it.height == th }
                 ?: smoothScale(logo, tw, th).also { logoFit = it; logoSrc = logo }
             c.drawBitmap(fitted, ui.s(x) + (ui.s(w) - tw) / 2, ui.s(18f + dy) + (ui.s(148f) - th) / 2, logoPaint)
-            postInvalidateOnAnimation()
+            postInvalidateDelayed(40)
         } else {
             // sem logo: o nome o maior possível ocupando o espaço ao lado da capa (até 2 linhas)
             fun split(size: Float): Pair<String, String> {

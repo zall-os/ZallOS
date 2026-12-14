@@ -12,7 +12,25 @@ object Art {
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
-    private val missing = HashSet<String>()
+    private val missing: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    // ---------- imagens grandes carregam fora da tela: a lista não engasga ao passar pelos jogos ----------
+    /** chamado quando uma imagem termina de carregar (o MainActivity redesenha as telas) */
+    @Volatile var onLoaded: (() -> Unit)? = null
+    private val worker = java.util.concurrent.Executors.newFixedThreadPool(2) { r -> Thread(r, "art").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
+    private val pending: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun later(key: String, load: () -> Bitmap?): Bitmap? {
+        cache.get(key)?.let { return it }
+        if (key in missing) return null
+        if (pending.add(key)) worker.execute {
+            val b = runCatching(load).getOrNull()
+            if (b == null) missing += key else cache.put(key, b)
+            pending.remove(key)
+            if (b != null) onLoaded?.invoke()
+        }
+        return null
+    }
 
     fun clear() { cache.evictAll(); missing.clear() }
 
@@ -82,7 +100,7 @@ object Art {
     }
 
     /** o tamanho entra na chave: a miniatura da lista não pode ser reaproveitada esticada na capa grande */
-    fun media(g: Game, k: Scraper.Kind, maxPx: Int = 480): Bitmap? = get("${k.name}:${g.key}:$maxPx") {
+    fun media(g: Game, k: Scraper.Kind, maxPx: Int = 480): Bitmap? = later("${k.name}:${g.key}:$maxPx") {
         decode(Scraper.file(g, k), maxPx)?.let { if (k == Scraper.Kind.LOGO) trim(it) else it }
     }
 
@@ -100,9 +118,9 @@ object Art {
      * fundo da tela de cima: a imagem de fundo escolhida, ou a própria capa (arte do jogo),
      * reduzida a poucos pixels; esticada de volta fica um desfoque suave e leve de desenhar
      */
-    fun backdrop(g: Game): Bitmap? = get("BLUR:${g.key}") {
+    fun backdrop(g: Game): Bitmap? = later("BLUR:${g.key}") {
         // só arte de fundo de verdade (nunca a capa), na resolução da tela (640) com um desfoque bem leve
-        val src = media(g, Scraper.Kind.BACKGROUND, 1280) ?: return@get null
+        val src = media(g, Scraper.Kind.BACKGROUND, 1280) ?: return@later null
         val w = 640; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
         softBlur(Bitmap.createScaledBitmap(src, w, h, true), 2)
     }

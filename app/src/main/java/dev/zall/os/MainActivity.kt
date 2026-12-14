@@ -36,6 +36,7 @@ class MainActivity : Activity() {
         Catalog.load(this)
         Ui.init(this)
         app = App(this)
+        Art.onLoaded = { runOnUiThread { app.redraw() } }
         Pal.dark = app.store.dark
         Sfx.enabled = app.store.sounds; Sfx.init()
         topView = TopView(this, app)
@@ -205,8 +206,15 @@ class MainActivity : Activity() {
     override fun onDestroy() { Sfx.release(); top?.dismiss(); installReceiver?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 
     // ---------- botões ----------
+    private var lastRepeatAt = 0L
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount < 8 && app.key(e.keyCode)) return true
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount > 0) {
+            // segurar o botão: só repete depois de 350 ms e no máximo a cada 110 ms
+            // (se a tela engasgar, as repetições acumuladas não fazem pular dois)
+            if (e.eventTime - e.downTime < 350 || e.eventTime - lastRepeatAt < 110) return true
+            lastRepeatAt = e.eventTime
+        }
+        if (e.action == KeyEvent.ACTION_DOWN && app.key(e.keyCode)) return true
         // o "voltar" do Android na tela inicial não fecha o ZallOS
         if (e.keyCode == KeyEvent.KEYCODE_BACK) return true
         return super.dispatchKeyEvent(e)
