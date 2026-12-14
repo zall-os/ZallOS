@@ -325,6 +325,14 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
 
     // ---------- lista de jogos em carrossel: capas em arco na esquerda, nome e dados do escolhido na direita ----------
     private var gamePos = -1f; private var gameTile = ""
+    private var logoFit: android.graphics.Bitmap? = null; private var logoSrc: android.graphics.Bitmap? = null
+    private val logoPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private fun smoothScale(b: android.graphics.Bitmap, w: Int, h: Int): android.graphics.Bitmap {
+        var cur = b
+        while (cur.width / 2 >= w && cur.height / 2 >= h) cur = android.graphics.Bitmap.createScaledBitmap(cur, cur.width / 2, cur.height / 2, true)
+        return android.graphics.Bitmap.createScaledBitmap(cur, w, h, true)
+    }
+
     private fun gameCarousel(c: Canvas, games: List<Game>) {
         val tid = app.tile()?.id ?: ""
         val gi = app.gi.toFloat()
@@ -360,11 +368,15 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val logo = if (app.store.listLogo && g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720)?.takeIf { it.width >= 240 || it.height >= 120 } else null
         var y: Float
         if (logo != null) {
-            val lh = 130f
-            y = cy - (lh + 70f) / 2
-            val k = minOf(w / logo.width, lh / logo.height)
-            ui.fit(c, logo, x, y, logo.width * k, lh)
-            y += lh + 18f
+            // logo grande, ocupando o lado direito; reduzida em etapas para o tamanho exato dos pixels (sem serrilhado)
+            val k = minOf(w / logo.width, 200f / logo.height)
+            val lw = logo.width * k; val lh = logo.height * k
+            y = cy - (lh + 90f) / 2
+            val pw = ui.s(lw).toInt().coerceAtLeast(1); val ph = ui.s(lh).toInt().coerceAtLeast(1)
+            val fitted = logoFit?.takeIf { logoSrc === logo && it.width == pw && it.height == ph }
+                ?: smoothScale(logo, pw, ph).also { logoFit = it; logoSrc = logo }
+            c.drawBitmap(fitted, ui.s(x + (w - lw) / 2), ui.s(y), logoPaint)
+            y += lh + 22f
         } else {
             y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
             for (l in ls) { ui.txt(c, l, x, y, size, Pal.text, maxW = w, weight = 900); y += size * 1.15f }
