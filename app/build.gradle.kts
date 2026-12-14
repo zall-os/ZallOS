@@ -19,8 +19,8 @@ android {
         applicationId = "dev.zall.os"
         minSdk = 29          // Android 10+ (o RG DS vem com Android 14)
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.6.5"
+        versionCode = 20
+        versionName = "0.6.6"
         buildConfigField("String", "SS_DEVID", lp("ss.devid"))
         buildConfigField("String", "SS_DEVPASSWORD", lp("ss.devpassword"))
         // repositório do GitHub onde saem as versões novas (aviso de atualização dentro do app)

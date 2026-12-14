@@ -259,6 +259,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val games = app.list(t.id)
         header(c, t.name, if (games.isEmpty()) "" else "${app.gi + 1}/${games.size}", t.color, t.id)
         if (games.isEmpty()) { ui.txt(c, if (t.id == "fav") "Aperte Y num jogo para favoritar" else "Nada aqui ainda", 320f, 200f, 16f, Pal.muted, align = Paint.Align.CENTER); return }
+        if (app.store.listStyle == "carousel") { gameCarousel(c, games); return }
         rows(c, games, app.gi, draw = { g, x, y, _ ->
             val s = Catalog.sys(g.sys)
             val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 96)
@@ -267,6 +268,52 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.txt(c, g.title, x + 62f, y + 36f, 15f, Pal.text, maxW = 480f)
             if (app.store.isFav(g.key)) ui.txt(c, "★", x + 590f, y + 37f, 18f, 0xFFFFB800.toInt(), align = Paint.Align.RIGHT)
         }, tap = app::tapGame)
+    }
+
+    // ---------- lista de jogos em carrossel: capas em arco na esquerda, nome e dados do escolhido na direita ----------
+    private var gamePos = -1f; private var gameTile = ""
+    private fun gameCarousel(c: Canvas, games: List<Game>) {
+        val tid = app.tile()?.id ?: ""
+        val gi = app.gi.toFloat()
+        if (gamePos < 0f || tid != gameTile || kotlin.math.abs(gi - gamePos) > 8f) { gamePos = gi; gameTile = tid }
+        gamePos += (gi - gamePos) * 0.3f
+        if (kotlin.math.abs(gi - gamePos) < 0.01f) gamePos = gi else postInvalidateOnAnimation()
+        val top = 84f; val bot = H - 46f; val cy = (top + bot) / 2
+        c.save(); c.clipRect(0f, ui.s(top), width.toFloat(), ui.s(bot))
+        val near = games.indices.filter { kotlin.math.abs(it - gamePos) <= 3.2f }.sortedByDescending { kotlin.math.abs(it - gamePos) }
+        for (i in near) {
+            val g = games[i]; val d = i - gamePos; val ad = kotlin.math.abs(d)
+            val size = 196f / (1f + ad * 0.55f)
+            val y = cy + d * 104f * (1f - 0.1f * minOf(ad, 3f)) - size / 2
+            val x = 34f + d * d * 16f + (196f - size) / 2
+            val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, (250 * ui.u).toInt())
+            val r = if (cover != null) ui.boxArt(c, cover, x, y, size, size, size * .06f, center = true)
+                else { ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, x, y, size); android.graphics.RectF(x, y, x + size, y + size) }
+            if (i == app.gi) ui.border(c, r.left - 3f, r.top - 3f, r.width() + 6f, r.height() + 6f, size * .07f, Pal.accent, 4f)
+            else ui.round(c, r.left, r.top, r.width(), r.height(), size * .06f, ((minOf(ad, 3f) * 45).toInt() shl 24) or (Pal.bg and 0xFFFFFF))
+            val hy = maxOf(r.top, top); val hb = minOf(r.bottom, bot)
+            if (hb > hy) hit(r.left, hy, r.width(), hb - hy) { app.tapGame(i) }
+        }
+        c.restore()
+        // lado direito: o jogo escolhido
+        val g = games.getOrNull(app.gi) ?: return
+        val x = 262f; val w = 362f
+        var size = 30f; fun lines(sz: Float): List<String> {
+            val out = mutableListOf(""); for (wd in g.title.split(' ')) { val t = if (out.last().isEmpty()) wd else out.last() + " " + wd
+                if (ui.width(t, sz, 900) <= w || out.last().isEmpty()) out[out.lastIndex] = t else out += wd }; return out }
+        while (size > 17f && (lines(size).size > 3 || lines(size).any { ui.width(it, size, 900) > w })) size -= 1f
+        val ls = lines(size).take(3)
+        var y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
+        for (l in ls) { ui.txt(c, l, x, y, size, Pal.text, maxW = w, weight = 900); y += size * 1.15f }
+        val s = Catalog.sys(g.sys)
+        val chip = s?.name ?: "App Android"
+        val cw = ui.width(chip, 12f) + 22f
+        ui.round(c, x, y, cw, 26f, 13f, s?.let { app.store.sysColor(it.id, it.color) } ?: Pal.accent); ui.txt(c, chip, x + 11f, y + 17f, 12f, Color.WHITE)
+        if (app.store.isFav(g.key)) ui.txt(c, "★", x + cw + 10f, y + 20f, 20f, 0xFFFFB800.toInt())
+        y += 50f
+        val last = app.store.lastPlayed(g.key)
+        ui.txt(c, if (last <= 0) "Nunca jogado" else "Jogado " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase(), x, y, 14f, Pal.muted, maxW = w)
+        hit(x, top, w, bot - top) { app.tapGame(app.gi) }
     }
 
     private fun options(c: Canvas) {
