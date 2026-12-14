@@ -37,6 +37,12 @@ object Ppsspp {
             "VSync" to "True",
             "SkipBufferEffects" to "False",
             "ShowFPSCounter" to "0",
+            "DisplayStretch" to "False",
+            "DisplayIntegerScale" to "False",
+            "DisplayAspectRatio" to "0.800000",
+            "DisplayScale" to "1.060000",
+            "DisplayOffsetX" to "0.500000",
+            "DisplayOffsetY" to "0.500000",
         ),
         // tela cheia na 4:3 do RG DS: estica de leve (proporção 1,41 em vez de 1,76) e aproxima 6% — sem faixas pretas, quase sem corte
         "DisplayLayout.Landscape" to linkedMapOf(

@@ -28,7 +28,12 @@ object Scanner {
                     if (!f.isFile || f.name.startsWith(".")) continue
                     if (f.extension.lowercase() !in s.exts) continue
                     // .cue/.bin: mostra só o .cue (ou .m3u) para não repetir o jogo
-                    if (s.id == "ps1" && f.extension.equals("bin", true)) continue
+                    if (s.id == "ps1" && f.extension.equals("bin", true)) {
+                        // .bin sozinho (sem .cue e sem lista .m3u na pasta) também aparece; o .cue é criado ao abrir
+                        val hasCue = File(f.parentFile, f.nameWithoutExtension + ".cue").isFile
+                        val hasList = files.any { it.extension.equals("m3u", true) || it.extension.equals("cue", true) }
+                        if (hasCue || hasList) continue
+                    }
                     found.putIfAbsent(f.absolutePath.lowercase(), Game(cleanTitle(f.nameWithoutExtension), f.absolutePath, s.id))
                 }
             }

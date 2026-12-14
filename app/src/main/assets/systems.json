@@ -8,7 +8,7 @@
   {"id":"nes","name":"NES","short":"NES","color":"#e04848","folders":["nes","fc","NES"],"exts":["nes","zip","7z"],"emus":["ra_fceumm","ra_mesen"]},
   {"id":"n64","name":"Nintendo 64","short":"N64","color":"#21b573","folders":["n64","N64"],"exts":["z64","n64","v64","zip","7z"],"emus":["ra_mupen64","ra_parallel"]},
   {"id":"md","name":"Mega Drive","short":"MD","color":"#3a3f4b","folders":["md","megadrive","genesis","MD"],"exts":["md","gen","bin","smd","zip","7z"],"emus":["ra_genesisgx","ra_picodrive"]},
-  {"id":"ps1","name":"PlayStation","short":"PS1","color":"#8a97a8","folders":["ps1","psx","PS1"],"exts":["chd","pbp","cue","m3u","iso"],"emus":["duckstation","ra_swanstation","ra_pcsxrearmed"]},
+  {"id":"ps1","name":"PlayStation","short":"PS1","color":"#8a97a8","folders":["ps1","psx","PS1"],"exts":["chd","pbp","cue","m3u","iso","bin"],"emus":["duckstation","ra_swanstation","ra_pcsxrearmed"]},
   {"id":"psp","name":"PSP","short":"PSP","color":"#1d2b4f","folders":["psp","PSP"],"exts":["iso","cso","chd","pbp"],"emus":["ppsspp","ra_ppsspp"]},
   {"id":"arc","name":"Arcade","short":"ARC","color":"#ff9a1f","folders":["arcade","fbneo","mame","ARC"],"exts":["zip","7z"],"emus":["ra_fbneo","ra_mame2003"]},
   {"id":"and","name":"Jogos Android","short":"APP","color":"#3fb27f","folders":[],"exts":[],"emus":["android"]}

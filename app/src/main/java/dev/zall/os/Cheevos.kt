@@ -18,7 +18,9 @@ import java.util.zip.ZipInputStream
  */
 object Cheevos {
     /** ids de console do RetroAchievements */
-    private val CONSOLE = mapOf("md" to 1, "n64" to 2, "snes" to 3, "gb" to 4, "gba" to 5, "gbc" to 6, "nes" to 7, "nds" to 18, "arc" to 27)
+    private val CONSOLE = mapOf("md" to 1, "n64" to 2, "snes" to 3, "gb" to 4, "gba" to 5, "gbc" to 6, "nes" to 7, "nds" to 18, "arc" to 27, "ps1" to 12, "psp" to 41)
+    /** discos (PS1/PSP): o hash do rcheevos lê o sistema de arquivos do disco; aqui o jogo é achado pelo nome */
+    private val BY_NAME = setOf("ps1", "psp")
 
     data class Ach(val title: String, val desc: String, val points: Int, val badge: String, val earned: Boolean, val hardcore: Boolean)
     data class Progress(val gameId: Int, val title: String, val list: List<Ach>) {
@@ -147,11 +149,28 @@ object Cheevos {
     /** hash da ROM → id do jogo, usando a lista de hashes do console (baixada uma vez por semana) */
     private fun gameId(store: Store, g: Game): Int? {
         val cid = CONSOLE[g.sys] ?: return null
+        if (g.sys in BY_NAME) return byName(store, g)
         val hash = cachedHash(g) ?: return null
         val f = File(dir, "hashes-$cid.json")
         index(cid)?.let { m -> if (System.currentTimeMillis() - f.lastModified() < 7 * 86_400_000L || hash in m) return m[hash] }
         refreshList(store, cid)
         return index(cid)?.get(hash)
+    }
+
+    private fun norm(t: String) = t.lowercase().replace("&", "and").replace(Regex("\\(.*?\\)|\\[.*?]"), "").replace(Regex("[^a-z0-9]"), "")
+    private fun byName(store: Store, g: Game): Int? {
+        val arr = gameList(store, g.sys) ?: return null
+        val want = norm(Scanner.cleanTitle(g.title))
+        if (want.length < 3) return null
+        var best: Int? = null
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i); val t = o.optString("Title")
+            if (t.startsWith("~")) continue   // homebrew, hacks, protótipos
+            val n = norm(t)
+            if (n == want) return o.getInt("ID")
+            if (best == null && n.length >= 6 && (n.startsWith(want) || want.startsWith(n))) best = o.getInt("ID")
+        }
+        return best
     }
 
     private val indexes = HashMap<Int, Map<String, Int>>()
@@ -178,6 +197,7 @@ object Cheevos {
 
     // ---------- hash da ROM (regras do rcheevos) ----------
     fun hash(g: Game): String? = runCatching {
+        if (g.sys in BY_NAME) return null
         if (g.sys == "arc") return md5(File(g.path).nameWithoutExtension.toByteArray())
         if (g.sys == "nds" && File(g.path).extension.equals("nds", true)) return ndsHashFile(File(g.path))
         hashBytes(g.sys, readRom(File(g.path)) ?: return null)

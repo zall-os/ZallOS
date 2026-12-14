@@ -38,6 +38,8 @@ object Launcher {
         val sys = Catalog.sys(g.sys) ?: return "Sistema desconhecido"
         val e = emuFor(store, sys) ?: return "Nenhum emulador configurado para ${sys.name}"
         val pkg = resolvePackage(ctx, e, store) ?: return "Instale o ${e.name} em Opções › Instalar emuladores"
+        // PS1 só com .bin (sem .cue): cria o .cue de cada disco e aponta a lista .m3u para eles
+        if (g.sys == "ps1") runCatching { Disc.prepare(g.path)?.let { return launch(ctx, g.copy(path = it), store, displayId) } }
         val romUri = RomProvider.uri(g.path)
         fun fill(t: String) = t.replace("{romName}", java.io.File(g.path).name).replace("{rom}", g.path).replace("{romUri}", romUri.toString())
             .replace("{pkg}", pkg).replace("{core}", e.core.orEmpty())
