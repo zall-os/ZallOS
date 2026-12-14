@@ -13,6 +13,7 @@ object Ppsspp {
         "General" to linkedMapOf(
             "CheckForNewVersion" to "False",        // quem atualiza é o ZallOS
             "PauseWhenMinimized" to "True",
+            "SustainedPerformanceMode" to "True",   // CPU estável, sem picos que engasgam
         ),
         "CPU" to linkedMapOf(
             "CPUCore" to "1",                       // JIT
@@ -22,8 +23,8 @@ object Ppsspp {
         "Graphics" to linkedMapOf(
             "GraphicsBackend" to "3 (VULKAN)",
             "InternalResolution" to "2",            // 960×544, reduzido para 640×480: mais nítido que 1× e ainda leve
-            "FrameSkip" to "0",
-            "AutoFrameSkip" to "False",
+            "FrameSkip" to "1",                     // só pula quadro quando atrasar (sem engasgo)
+            "AutoFrameSkip" to "True",
             "HardwareTransform" to "True",
             "SoftwareSkinning" to "True",
             "HardwareTessellation" to "False",
@@ -34,10 +35,17 @@ object Ppsspp {
             "TexScalingLevel" to "1",
             "TexHardwareScaling" to "False",
             "VSync" to "True",
-            "DisplayStretch" to "False",           // mantém 16:9 sem esticar
-            "DisplayIntegerScale" to "False",
             "SkipBufferEffects" to "False",
             "ShowFPSCounter" to "0",
+        ),
+        // tela cheia na 4:3 do RG DS: estica de leve (proporção 1,41 em vez de 1,76) e aproxima 6% — sem faixas pretas, quase sem corte
+        "DisplayLayout.Landscape" to linkedMapOf(
+            "DisplayStretch" to "False",
+            "DisplayIntegerScale" to "False",
+            "DisplayAspectRatio" to "0.800000",
+            "DisplayScale" to "1.060000",
+            "DisplayOffsetX" to "0.500000",
+            "DisplayOffsetY" to "0.500000",
         ),
         "Sound" to linkedMapOf(
             "AudioLatency" to "1",
@@ -76,6 +84,30 @@ object Ppsspp {
         flush()
         for ((s, kv) in TUNE) if (kv.keys.any { "$s/$it" !in done }) { out += ""; out += "[$s]"; kv.forEach { (k, v) -> if ("$s/$k" !in done) out += "$k = $v" } }
         f.writeText(out.joinToString("\n") + "\n")
+        runCatching { controls(File(f.parentFile, "controls.ini")) }
         return "PPSSPP otimizado para o RG DS ✓ (feche o PPSSPP antes, se estava aberto)"
+    }
+
+    /**
+     * Botões no padrão Nintendo pelo nome: A = ○, B = ×, X = △, Y = □ (o RG DS manda A=96, B=97, X=99, Y=100).
+     * O PPSSPP apaga o padrão de todo botão quando existe [ControlMapping], então sem arquivo escrevemos o mapa inteiro.
+     */
+    private val FACE = linkedMapOf("Circle" to 96, "Cross" to 97, "Triangle" to 99, "Square" to 100)
+    private fun pad(vararg codes: Int) = codes.joinToString(",") { "10-$it,1-$it" }
+    private fun controls(f: File) {
+        val full = linkedMapOf(
+            "Up" to pad(19), "Down" to pad(20), "Left" to pad(21), "Right" to pad(22),
+            "Circle" to pad(96), "Cross" to pad(97), "Triangle" to pad(99), "Square" to pad(100),
+            "Start" to pad(108), "Select" to pad(109), "L" to pad(102), "R" to pad(103),
+            "An.Up" to "10-4003", "An.Down" to "10-4002", "An.Left" to "10-4001", "An.Right" to "10-4000",
+        )
+        if (!f.isFile || f.readLines().none { it.trim() == "[ControlMapping]" }) {
+            f.writeText("[ControlMapping]\n" + full.entries.joinToString("\n") { "${it.key} = ${it.value}" } + "\n"); return
+        }
+        val bak = File(f.path + ".zallos-bak"); if (!bak.exists()) f.copyTo(bak)
+        f.writeText(f.readLines().joinToString("\n") { l ->
+            val k = l.substringBefore('=').trim()
+            FACE[k]?.let { "$k = ${pad(it)}" } ?: l
+        } + "\n")
     }
 }

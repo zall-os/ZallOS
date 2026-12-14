@@ -19,6 +19,12 @@ object Scanner {
                 val dir = File(root, folder)
                 val files = dir.listFiles() ?: continue
                 for (f in files) {
+                    // jogo montado pelo kit do Pocket Native: pasta <title id> com game.3ds dentro
+                    if (s.id == "3ds" && f.isDirectory && File(f, "game.3ds").isFile) {
+                        val name = runCatching { File(f, "name.txt").readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: f.name
+                        found.putIfAbsent(f.absolutePath.lowercase(), Game(cleanTitle(name), File(f, "game.3ds").absolutePath, s.id))
+                        continue
+                    }
                     if (!f.isFile || f.name.startsWith(".")) continue
                     if (f.extension.lowercase() !in s.exts) continue
                     // .cue/.bin: mostra só o .cue (ou .m3u) para não repetir o jogo

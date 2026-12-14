@@ -53,7 +53,7 @@ object Anim {
     }
 
     /** tela de baixo ao ligar: consoles desenhados pulando um por um, e "Aperte A" piscando */
-    fun bootBottom(ui: Ui, c: Canvas, ctx: Context, w: Int, h: Int, ms: Long) {
+    fun bootBottom(ui: Ui, c: Canvas, ctx: Context, w: Int, h: Int, ms: Long, scanning: Boolean = false) {
         paper(ui, c, w, h)
         val ids = listOf("nds", "gba", "snes", "n64", "3ds")
         ids.forEachIndexed { i, id ->
@@ -63,7 +63,14 @@ object Anim {
             val size = 92f * s; val cx = 320f + (i - 2) * 104f; val cy = 210f
             Art.system(ctx, id)?.let { ui.fit(c, it, cx - size / 2, cy - size / 2, size, size) }
         }
-        if (ms > 1400 && (ms / 550) % 2 == 0L) ui.txt(c, "Aperte A", 320f, 320f, 17f, Pal.ink, align = Paint.Align.CENTER)
+        if (ms > 1400 && scanning) {
+            // procurando os jogos no cartão: só libera quando terminar
+            val dots = ".".repeat(((ms / 400) % 4).toInt())
+            ui.txt(c, "Procurando seus jogos no cartão$dots", 320f, 320f, 17f, Pal.ink, align = Paint.Align.CENTER)
+            val x = 220f; val bw = 200f; val k = ((ms / 900f) % 1f)
+            ui.round(c, x, 340f, bw, 6f, 3f, 0x22000000)
+            ui.round(c, x + (bw - 60f) * k, 340f, 60f, 6f, 3f, Pal.accent)
+        } else if (ms > 1400 && (ms / 550) % 2 == 0L) ui.txt(c, "Aperte A", 320f, 320f, 17f, Pal.ink, align = Paint.Align.CENTER)
     }
 
     /**

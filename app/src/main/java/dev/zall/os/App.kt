@@ -179,6 +179,8 @@ class App(val act: MainActivity) {
             Opt("Visual de cada sistema", "X no sistema ›") { mode = Mode.HOME; say("No Início, escolha o sistema e aperte X") },
         )
         else -> listOf(
+            Opt("Desligar o console", "›") { power(false) },
+            Opt("Reiniciar o console", "›") { power(true) },
             Opt("Usar como tela inicial", if (act.isDefaultHome()) "✓ ZallOS ›" else "›") { act.openHomeSettings() },
             Opt("Botões no ZallOS", if (store.swapAB) "‹ A embaixo ›" else "‹ A à direita ›", true) { store.swapAB = !store.swapAB },
             Opt("Procurar jogos de novo", if (scanning) "procurando…" else "›") { act.rescan() },
@@ -391,6 +393,8 @@ class App(val act: MainActivity) {
 
     fun endBoot() {
         if (mode != Mode.BOOT) return
+        // espera achar os jogos do cartão (no máximo 30 s)
+        if (scanning && System.currentTimeMillis() - bootAt < 30_000) return
         if (!store.setupDone) { mode = Mode.SETUP; step = 0; oi = 0 } else mode = Mode.HOME
         redraw()
     }
@@ -530,6 +534,17 @@ class App(val act: MainActivity) {
     /** pacote do emulador que ficou aberto do último jogo (null = fechado) */
     var openPkg: String? = null
 
+    /** desligar/reiniciar: com root direto; senão abre o menu de energia do Android pelo serviço do ZallOS */
+    fun power(reboot: Boolean) {
+        Thread {
+            val ok = runCatching { Runtime.getRuntime().exec(arrayOf("su", "-c", if (reboot) "reboot" else "reboot -p")).waitFor() == 0 }.getOrDefault(false)
+            if (!ok) act.runOnUiThread {
+                if (Closer.instance?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG) == true) return@runOnUiThread
+                say("Para desligar por aqui, ligue Opções › Emuladores › Permitir fechar emuladores")
+            }
+        }.start()
+    }
+
     fun closeOpen() { openPkg?.let { act.closeApp(it) }; openPkg = null }
 
     private var resumeSlot = -1
@@ -564,6 +579,8 @@ class App(val act: MainActivity) {
             if (pkg != null) { raKill(pkg) { raChecked = true; doLaunch(g); raChecked = false }; return }
         }
         launching = null
+        // PPSSPP: sempre com a configuração do RG DS (desempenho, botões Nintendo, tela cheia)
+        if (playEmu?.id == "ppsspp") runCatching { Ppsspp.tune() }
         val top = if (!dualScreen(g)) act.topDisplayForGame() else null
         val err = Launcher.launch(act, g, store, top)
         if (err != null) { act.restoreTop(); mode = Mode.LIST; Sfx.play(Sfx.S.ERROR); say(err); return }

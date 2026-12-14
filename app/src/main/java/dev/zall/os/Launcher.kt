@@ -46,7 +46,10 @@ object Launcher {
         if (e.id == "pocketnative") {
             val id = titleId(g.path)
             if (id != null) {
-                val dir = "/storage/emulated/0/Android/data/$pkg/files/games/$id"
+                // o Pocket Native guarda os jogos no armazenamento com mais espaço livre (interno ou cartão)
+                val vols = ctx.getExternalFilesDirs(null).filterNotNull().sortedByDescending { it.usableSpace }
+                val base = vols.firstOrNull()?.path?.replace(ctx.packageName, pkg) ?: "/storage/emulated/0/Android/data/$pkg/files"
+                val dir = "$base/games/$id"
                 val pi = Intent("io.github.pocketnative.PLAY").setClassName(pkg, "io.github.pocketnative.Launcher").putExtra("game", dir)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 start(ctx, pi, displayId); store.markLaunch(g.key); return null

@@ -55,6 +55,10 @@ object RaConfig {
         want["menu_swap_ok_cancel_buttons"] = if (store.raNintendo) "true" else "false"
         want["input_menu_toggle_gamepad_combo"] = "2"
         remaps(store.raNintendo)
+        // GBA: moldura do ZallOS nas faixas de cima e de baixo (configuração só dos núcleos de GBA)
+        want["rgui_config_directory"] = File(f.parentFile, "config").path
+        want["auto_overrides_enable"] = "true"
+        runCatching { gbaFrame(f.parentFile!!) }
         // N64 mais leve no RG DS (Mupen64Plus-Next): resolução nativa da tela, recompilador e renderizador em outra thread
         want["global_core_options"] = "true"
         val opt = File(f.parentFile, "retroarch-core-options.cfg"); want["core_options_path"] = opt.path
@@ -82,5 +86,45 @@ object RaConfig {
         for (i in lines.indices) { val k = lines[i].substringBefore('=').trim(); want[k]?.let { v -> lines[i] = "$k = \"$v\""; seen += k } }
         want.filterKeys { it !in seen }.forEach { (k, v) -> lines += "$k = \"$v\"" }
         f.writeText(lines.joinToString("\n") + "\n")
+    }
+
+    /** desenha a moldura (640×480, com o miolo 3:2 transparente) e liga ela nos núcleos de GBA */
+    private fun gbaFrame(base: File) {
+        val dir = File(base, "overlays").apply { mkdirs() }
+        val png = File(dir, "zallos-gba-v1.png")
+        if (!png.isFile) {
+            val w = 640; val h = 480; val gh = 427; val top = (h - gh) / 2   // 26 px em cima e embaixo
+            val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            fun band(y0: Float, y1: Float, down: Boolean) {
+                p.shader = android.graphics.LinearGradient(0f, y0, 0f, y1, if (down) 0xFF2A2350.toInt() else 0xFF141128.toInt(),
+                    if (down) 0xFF141128.toInt() else 0xFF2A2350.toInt(), android.graphics.Shader.TileMode.CLAMP)
+                c.drawRect(0f, y0, w.toFloat(), y1, p); p.shader = null
+                // listras diagonais bem suaves
+                p.color = 0x12FFFFFF; p.strokeWidth = 6f
+                var x = -40f; while (x < w + 40) { c.drawLine(x, y1, x + (y1 - y0), y0, p); x += 22f }
+            }
+            band(0f, top.toFloat(), false); band((top + gh).toFloat(), h.toFloat(), true)
+            // fio roxo encostado na imagem do jogo
+            p.color = 0xFF7B5CFF.toInt(); p.strokeWidth = 2f
+            c.drawLine(0f, top - 1f, w.toFloat(), top - 1f, p); c.drawLine(0f, (top + gh) + 1f, w.toFloat(), (top + gh) + 1f, p)
+            // marca "ZallOS" embaixo à esquerda e três pontinhos à direita
+            p.textSize = 15f; p.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            val by = h - 8f
+            p.color = 0xFF7B5CFF.toInt(); c.drawText("Zall", 14f, by, p)
+            val zw = p.measureText("Zall"); p.color = 0xFFFFFFFF.toInt(); c.drawText("OS", 14f + zw, by, p)
+            val dots = intArrayOf(0xFFFA5C5C.toInt(), 0xFF21A35E.toInt(), 0xFF3B82F6.toInt())
+            for (i in dots.indices) { p.color = dots[i]; c.drawCircle(w - 18f - i * 14f, h - 13f, 4f, p) }
+            png.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            b.recycle()
+        }
+        val ov = File(dir, "zallos-gba.cfg")
+        ov.writeText("overlays = 1\noverlay0_overlay = \"${png.name}\"\noverlay0_full_screen = true\noverlay0_normalized = true\noverlay0_descs = 0\n")
+        for (core in listOf("mGBA", "gpSP", "VBA-M", "VBA Next")) {
+            val o = File(File(File(base, "config"), core), "$core.cfg"); o.parentFile?.mkdirs()
+            merge(o, mapOf("input_overlay_enable" to "true", "input_overlay" to ov.path, "input_overlay_opacity" to "1.000000",
+                "input_overlay_hide_in_menu" to "true", "input_overlay_show_inputs" to "0", "input_overlay_auto_scale" to "false",
+                "video_scale_integer" to "false"))
+        }
     }
 }

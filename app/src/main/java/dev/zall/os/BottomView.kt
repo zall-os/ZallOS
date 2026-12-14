@@ -31,7 +31,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         ui.u = width / 640f
         hits.clear()
         if (app.mode == App.Mode.BOOT) {
-            Anim.bootBottom(ui, c, context, width, height, System.currentTimeMillis() - app.bootAt)
+            Anim.bootBottom(ui, c, context, width, height, System.currentTimeMillis() - app.bootAt, app.scanning)
             hit(0f, 0f, 640f, H) { app.endBoot() }
             postInvalidateDelayed(16); return
         }
@@ -163,7 +163,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             val size = 196f / (1f + ad * 0.55f)
             val y = cy + d * 104f * (1f - 0.1f * minOf(ad, 3f)) - size / 2
             val x = 34f + d * d * 16f + (196f - size) / 2
-            sysSquare(c, t, x, y, size)
+            sysSquare(c, t, x, y, size, selected = i == app.si)
             if (i == app.si) ui.border(c, x - 3f, y - 3f, size + 6f, size + 6f, size * .2f, Pal.accent, 4f)
             else ui.round(c, x, y, size, size, size * .18f, ((minOf(ad, 3f) * 45).toInt() shl 24) or (Pal.bg and 0xFFFFFF))
             val hy = maxOf(y, top); val hb = minOf(y + size, bot)
@@ -194,10 +194,25 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     /** "capa" do sistema: quadrado na cor dele com o símbolo do emulador/sistema */
-    private fun sysSquare(c: Canvas, t: App.Tile, x: Float, y: Float, size: Float) {
+    /** símbolo do sistema já reduzido para o tamanho na tela (de 8 em 8 px), para o carrossel não reescalar a cada quadro */
+    private val symCache = HashMap<String, android.graphics.Bitmap>()
+    private fun symbol(id: String, px: Int): android.graphics.Bitmap? {
+        val b = Art.system(context, id) ?: return null
+        val sz = ((px + 7) / 8 * 8).coerceAtLeast(8)
+        val key = "$id:$sz"
+        symCache[key]?.let { return it }
+        val k = minOf(sz.toFloat() / b.width, sz.toFloat() / b.height)
+        val out = smoothScale(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1))
+        if (symCache.size > 120) symCache.clear()
+        symCache[key] = out; return out
+    }
+
+    private fun sysSquare(c: Canvas, t: App.Tile, x: Float, y: Float, size: Float, selected: Boolean = true) {
         ui.round(c, x, y, size, size, size * .18f, t.color)
-        ui.stripes(c, x, y, size, size, size * .18f, carPhase())
-        Art.system(context, t.id)?.let { ui.fit(c, it, x + size * .1f, y + size * .1f, size * .8f, size * .8f) }
+        if (selected) ui.stripes(c, x, y, size, size, size * .18f, carPhase())
+        symbol(t.id, ui.s(size * .8f).toInt())?.let { bm ->
+            val bw = bm.width / ui.u; val bh = bm.height / ui.u
+            c.drawBitmap(bm, ui.s(x + (size - bw) / 2), ui.s(y + (size - bh) / 2), logoPaint) }
             ?: ui.txt(c, t.short, x + size / 2, y + size * .62f, size * .3f, Color.WHITE, align = Paint.Align.CENTER, weight = 900)
     }
 
