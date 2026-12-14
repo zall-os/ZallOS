@@ -171,6 +171,7 @@ class App(val act: MainActivity) {
         "Visual" -> listOf(
             Opt("Tema", if (store.dark) "‹ Escuro ›" else "‹ Claro ›", true) { store.dark = !store.dark; Pal.dark = store.dark },
             Opt("Estilo da lista de jogos", if (store.listStyle == "carousel") "‹ Carrossel de capas ›" else "‹ Lista ›", true) { store.listStyle = if (store.listStyle == "carousel") "list" else "carousel" },
+            Opt("Nome no carrossel de capas", if (store.listLogo) "‹ Logo do jogo ›" else "‹ Texto ›", true) { store.listLogo = !store.listLogo },
             Opt("Estilo do Início", if (store.homeStyle == "carousel") "‹ Carrossel ›" else "‹ Blocos ›", true) { store.homeStyle = if (store.homeStyle == "carousel") "grid" else "carousel" },
             Opt("Sons", if (store.sounds) "‹ Sim ›" else "‹ Não ›", true) { store.sounds = !store.sounds; Sfx.enabled = store.sounds; Sfx.play(Sfx.S.OK) },
             Opt("Abertura ao ligar", if (store.bootSplash) "‹ Sim ›" else "‹ Não ›", true) { store.bootSplash = !store.bootSplash },

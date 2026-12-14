@@ -36,6 +36,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             postInvalidateDelayed(16); return
         }
         ui.background(c, width, height)
+        if (transition(c)) { statusBar(c); hints(c); return }
         when (app.mode) {
             App.Mode.HOME -> home(c)
             App.Mode.LIST -> list(c)
@@ -144,44 +145,96 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
 
     private fun label(t: App.Tile) = if (t.id == "md") "Mega Drive" else t.short.takeIf { t.id !in setOf("rec", "fav", "opt", "and", "arc", "lib", "free") } ?: t.name.removePrefix("Jogos ")
 
-    // ---------- Início em carrossel vertical: cartões em arco, o escolhido grande no meio ----------
+    // ---------- Início em carrossel: o mesmo desenho do carrossel de capas (arco na esquerda, nome do lado) ----------
     private var carPos = -1f
     private fun carousel(c: Canvas) {
         val tiles = app.tiles(); if (tiles.isEmpty()) return
         val si = app.si.toFloat()
-        if (carPos < 0f || kotlin.math.abs(si - carPos) > 6f) carPos = si
-        carPos += (si - carPos) * 0.28f
+        if (carPos < 0f || kotlin.math.abs(si - carPos) > 8f) carPos = si
+        carPos += (si - carPos) * 0.3f
         if (kotlin.math.abs(si - carPos) < 0.01f) carPos = si else postInvalidateOnAnimation()
-        val top = 30f; val bot = H - 46f; val cy = (top + bot) / 2
+        // faixa de cima no mesmo lugar do cabeçalho da pasta (assim a passagem para os jogos fica contínua)
+        ui.txt(c, "Início", 22f, 63f, 19f, Pal.text, weight = 900)
+        ui.txt(c, "${app.si + 1}/${tiles.size}", 624f, 62f, 13f, Pal.muted, align = Paint.Align.RIGHT)
+        val top = 84f; val bot = H - 46f; val cy = (top + bot) / 2
         c.save(); c.clipRect(0f, ui.s(top), width.toFloat(), ui.s(bot))
-        // trilho do arco
-        for (i in tiles.indices.sortedByDescending { kotlin.math.abs(it - carPos) }) {
-            val d = i - carPos; val ad = kotlin.math.abs(d); if (ad > 3.4f) continue
-            val k = 1f / (1f + ad * 0.42f)
-            val h = 112f * k; val w = 430f * k
-            val y = cy + d * 96f * (1f - 0.07f * minOf(ad, 3f)) - h / 2
-            val x = 120f + d * d * 22f
-            val t = tiles[i]; val sel = i == app.si
-            ui.round(c, x, y, w, h, 24f * k, t.color)
-            if (sel) ui.stripes(c, x, y, w, h, 24f * k, carPhase())
-            val ic = h - 18f * k
-            ui.round(c, x + 9f * k, y + 9f * k, ic, ic, 18f * k, 0x33FFFFFF)
-            Art.system(context, t.id)?.let { ui.fit(c, it, x + 13f * k, y + 13f * k, ic - 8f * k, ic - 8f * k) }
-                ?: ui.txt(c, t.short, x + 9f * k + ic / 2, y + h * .62f, 26f * k, Color.WHITE, align = Paint.Align.CENTER)
-            val tx = x + ic + 24f * k
-            ui.txt(c, t.name, tx, y + h * .5f, 26f * k, Color.WHITE, maxW = w - ic - 34f * k, weight = 900)
-            val n = when (t.id) { "opt" -> "ajustes"; "lib" -> "conquistas"; "free" -> "homebrew"; else -> "${app.list(t.id).size} jogos" }
-            ui.txt(c, n, tx, y + h * .5f + 24f * k, 15f * k, 0xCCFFFFFF.toInt(), weight = 800)
-            if (sel) ui.border(c, x - 3f, y - 3f, w + 6f, h + 6f, 26f * k, Pal.accent, 4f)
-            else ui.round(c, x, y, w, h, 24f * k, if (Pal.dark) ((ad.coerceAtMost(3f) * 40).toInt() shl 24) or 0x1B1F27 else ((ad.coerceAtMost(3f) * 40).toInt() shl 24) or 0xEEF1F5)
-            hit(x, maxOf(y, top), w, minOf(y + h, bot) - maxOf(y, top)) { app.tapTile(i) }
+        for (i in tiles.indices.filter { kotlin.math.abs(it - carPos) <= 3.2f }.sortedByDescending { kotlin.math.abs(it - carPos) }) {
+            val t = tiles[i]; val d = i - carPos; val ad = kotlin.math.abs(d)
+            val size = 196f / (1f + ad * 0.55f)
+            val y = cy + d * 104f * (1f - 0.1f * minOf(ad, 3f)) - size / 2
+            val x = 34f + d * d * 16f + (196f - size) / 2
+            sysSquare(c, t, x, y, size)
+            if (i == app.si) ui.border(c, x - 3f, y - 3f, size + 6f, size + 6f, size * .2f, Pal.accent, 4f)
+            else ui.round(c, x, y, size, size, size * .18f, ((minOf(ad, 3f) * 45).toInt() shl 24) or (Pal.bg and 0xFFFFFF))
+            val hy = maxOf(y, top); val hb = minOf(y + size, bot)
+            if (hb > hy) hit(x, hy, size, hb - hy) { app.tapTile(i) }
         }
         c.restore()
-        // posição: risquinhos na direita
-        val n = tiles.size; val sp = minOf(18f, (bot - top - 40f) / n); val y0 = cy - sp * (n - 1) / 2
-        for (i in 0 until n) ui.round(c, 618f, y0 + i * sp - (if (i == app.si) 6f else 3f), if (i == app.si) 8f else 6f, if (i == app.si) 12f else 6f, 4f, if (i == app.si) Pal.accent else Pal.muted)
-        if (app.scanning) ui.txt(c, "Procurando jogos…", 320f, H - 56f, 13f, Pal.muted, align = Paint.Align.CENTER)
+        // lado direito: o sistema escolhido, igual ao painel do jogo
+        val t = tiles.getOrNull(app.si) ?: return
+        val x = 262f; val w = 362f
+        val name = if (t.id == "md") "Mega Drive" else t.name
+        var size = 34f
+        fun lines(sz: Float): List<String> { val out = mutableListOf(""); for (wd in name.split(' ')) { val tt = if (out.last().isEmpty()) wd else out.last() + " " + wd
+            if (ui.width(tt, sz, 900) <= w || out.last().isEmpty()) out[out.lastIndex] = tt else out += wd }; return out }
+        while (size > 18f && (lines(size).size > 2 || lines(size).any { ui.width(it, size, 900) > w })) size -= 1f
+        val ls = lines(size)
+        var y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
+        for (l in ls) { ui.txt(c, l, x, y, size, Pal.text, maxW = w, weight = 900); y += size * 1.15f }
+        val sys = Catalog.sys(t.id)
+        val chip = when (t.id) { "opt" -> "Ajustes"; "lib" -> "Conquistas"; "free" -> "Homebrew grátis"; else -> "${app.list(t.id).size} jogos" }
+        val cw = ui.width(chip, 12f) + 22f
+        ui.round(c, x, y, cw, 26f, 13f, t.color); ui.txt(c, chip, x + 11f, y + 17f, 12f, Color.WHITE)
+        y += 50f
+        val sub = sys?.let { s -> Launcher.emuFor(app.store, s)?.name?.let { "Abre no $it" } } ?: when (t.id) {
+            "rec" -> "Os últimos que você jogou"; "fav" -> "Os que você marcou com Y"; "lib" -> "Todos os jogos com conquistas"; "free" -> "Baixe direto para o console"; else -> "" }
+        ui.txt(c, sub, x, y, 14f, Pal.muted, maxW = w)
+        hit(x, top, w, bot - top) { app.tapTile(app.si) }
+        if (app.scanning) ui.txt(c, "Procurando jogos…", 440f, H - 56f, 13f, Pal.muted, align = Paint.Align.CENTER)
     }
+
+    /** "capa" do sistema: quadrado na cor dele com o símbolo do emulador/sistema */
+    private fun sysSquare(c: Canvas, t: App.Tile, x: Float, y: Float, size: Float) {
+        ui.round(c, x, y, size, size, size * .18f, t.color)
+        ui.stripes(c, x, y, size, size, size * .18f, carPhase())
+        Art.system(context, t.id)?.let { ui.fit(c, it, x + size * .1f, y + size * .1f, size * .8f, size * .8f) }
+            ?: ui.txt(c, t.short, x + size / 2, y + size * .62f, size * .3f, Color.WHITE, align = Paint.Align.CENTER, weight = 900)
+    }
+
+    // ---------- passagem Início ⇄ pasta: uma animação só (a tela desliza e o quadrado do sistema vira o ícone do cabeçalho) ----------
+    private var lastMode: App.Mode? = null; private var transAt = 0L; private var transIn = true
+    private fun transition(c: Canvas): Boolean {
+        val m = app.mode
+        val car = app.store.homeStyle == "carousel" && app.store.listStyle == "carousel"
+        if (m != lastMode) {
+            if (car && ((lastMode == App.Mode.HOME && m == App.Mode.LIST) || (lastMode == App.Mode.LIST && m == App.Mode.HOME))) { transAt = System.currentTimeMillis(); transIn = m == App.Mode.LIST }
+            lastMode = m
+        }
+        val t = (System.currentTimeMillis() - transAt) / 380f
+        if (!car || t >= 1f || (m != App.Mode.HOME && m != App.Mode.LIST)) return false
+        val e = if (t < .5f) 2 * t * t else 1 - (-2 * t + 2).let { it * it } / 2      // suave no começo e no fim
+        val dir = if (transIn) 1f else -1f
+        // tela que sai
+        c.save(); c.translate(ui.s(-dir * 640f * e), 0f)
+        val n = hits.size
+        if (transIn) home(c) else list(c)
+        while (hits.size > n) hits.removeAt(hits.size - 1)
+        c.restore()
+        // tela que entra
+        c.save(); c.translate(ui.s(dir * 640f * (1 - e)), 0f)
+        if (transIn) list(c) else home(c)
+        c.restore()
+        // o quadrado do sistema voa até o ícone do cabeçalho (ou volta)
+        app.tile()?.let { tile ->
+            val k = if (transIn) e else 1 - e
+            val cy = (84f + H - 46f) / 2
+            val x = 34f + (66f - 34f) * k; val y = (cy - 98f) + (38f - (cy - 98f)) * k; val sz = 196f + (36f - 196f) * k
+            sysSquare(c, tile, x, y, sz)
+        }
+        postInvalidateOnAnimation()
+        return true
+    }
+
     private fun carPhase() = (System.currentTimeMillis() % 12_000L) * 36f / 12_000f
 
     private fun home(c: Canvas) {
@@ -303,8 +356,19 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
                 if (ui.width(t, sz, 900) <= w || out.last().isEmpty()) out[out.lastIndex] = t else out += wd }; return out }
         while (size > 17f && (lines(size).size > 3 || lines(size).any { ui.width(it, size, 900) > w })) size -= 1f
         val ls = lines(size).take(3)
-        var y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
-        for (l in ls) { ui.txt(c, l, x, y, size, Pal.text, maxW = w, weight = 900); y += size * 1.15f }
+        // logo personalizada do jogo (opção), senão o nome escrito
+        val logo = if (app.store.listLogo && g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720)?.takeIf { it.width >= 240 || it.height >= 120 } else null
+        var y: Float
+        if (logo != null) {
+            val lh = 130f
+            y = cy - (lh + 70f) / 2
+            val k = minOf(w / logo.width, lh / logo.height)
+            ui.fit(c, logo, x, y, logo.width * k, lh)
+            y += lh + 18f
+        } else {
+            y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
+            for (l in ls) { ui.txt(c, l, x, y, size, Pal.text, maxW = w, weight = 900); y += size * 1.15f }
+        }
         val s = Catalog.sys(g.sys)
         val chip = s?.name ?: "App Android"
         val cw = ui.width(chip, 12f) + 22f
