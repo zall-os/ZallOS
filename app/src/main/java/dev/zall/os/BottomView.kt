@@ -158,14 +158,16 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         ui.txt(c, "${app.si + 1}/${tiles.size}", 624f, 62f, 13f, Pal.muted, align = Paint.Align.RIGHT)
         val top = 84f; val bot = H - 46f; val cy = (top + bot) / 2
         c.save(); c.clipRect(0f, ui.s(top), width.toFloat(), ui.s(bot))
-        for (i in tiles.indices.filter { kotlin.math.abs(it - carPos) <= 3.2f }.sortedByDescending { kotlin.math.abs(it - carPos) }) {
+        // minimalista (tema Liso): só o escolhido e um de cada lado
+        val reach = if (Pal.liso) 1.3f else 3.2f
+        for (i in tiles.indices.filter { kotlin.math.abs(it - carPos) <= reach }.sortedByDescending { kotlin.math.abs(it - carPos) }) {
             val t = tiles[i]; val d = i - carPos; val ad = kotlin.math.abs(d)
             val size = 196f / (1f + ad * 0.55f)
             val y = cy + d * 104f * (1f - 0.1f * minOf(ad, 3f)) - size / 2
             val x = 34f + d * d * 16f + (196f - size) / 2
             sysSquare(c, t, x, y, size, selected = i == app.si)
             if (i == app.si) ui.border(c, x - 3f, y - 3f, size + 6f, size + 6f, size * .2f, Pal.accent, 4f)
-            else ui.round(c, x, y, size, size, size * .18f, ((minOf(ad, 3f) * 45).toInt() shl 24) or (Pal.bg and 0xFFFFFF))
+            else ui.round(c, x, y, size, size, size * .18f, ((minOf(ad, 3f) * (if (Pal.liso) 120 else 45)).toInt().coerceAtMost(200) shl 24) or (Pal.bg and 0xFFFFFF))
             val hy = maxOf(y, top); val hb = minOf(y + size, bot)
             if (hb > hy) hit(x, hy, size, hb - hy) { app.tapTile(i) }
         }
@@ -223,7 +225,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
 
     private fun sysSquare(c: Canvas, t: App.Tile, x: Float, y: Float, size: Float, selected: Boolean = true) {
         ui.round(c, x, y, size, size, size * .18f, t.color)
-        if (selected) ui.stripes(c, x, y, size, size, size * .18f, carPhase())
+        if (selected && !Pal.liso) ui.stripes(c, x, y, size, size, size * .18f, carPhase())
         symbol(t.id, ui.s(size * .8f).toInt())?.let { bm ->
             val bw = bm.width / ui.u; val bh = bm.height / ui.u
             c.drawBitmap(bm, ui.s(x + (size - bw) / 2), ui.s(y + (size - bh) / 2), logoPaint) }

@@ -11,6 +11,8 @@ import android.graphics.Typeface
 /** Cores do tema (claro/escuro), iguais às do protótipo. */
 object Pal {
     var dark = false
+    /** tema Liso: sem quadriculado, com bolas grandes no fundo */
+    var liso = false
     val bg get() = if (dark) 0xFF1B1F27.toInt() else 0xFFEEF1F5.toInt()
     val line get() = if (dark) 0x09FFFFFF else 0x0B000000
     val card get() = if (dark) 0xFF262C37.toInt() else Color.WHITE
@@ -52,6 +54,15 @@ class Ui {
 
     fun background(c: Canvas, w: Int, h: Int) {
         c.drawColor(Pal.bg)
+        if (Pal.liso) {
+            // bolas grandes, chapadas e bem discretas (posições fixas, em unidades de 640×480)
+            val a = if (Pal.dark) 0x0BFFFFFF else 0x0F7B5CFF
+            val b = if (Pal.dark) 0x07FFFFFF else 0x0A2B3340
+            fun ball(x: Float, y: Float, r: Float, col: Int) { fill.color = col; c.drawCircle(s(x), s(y), s(r), fill) }
+            ball(560f, 430f, 210f, a); ball(70f, 370f, 140f, b); ball(600f, 60f, 90f, b)
+            ball(250f, 470f, 70f, a); ball(330f, 40f, 46f, a); ball(20f, 90f, 60f, a)
+            return
+        }
         fill.color = Pal.line
         val step = s(16f); var x = 0f
         while (x < w) { c.drawRect(x, 0f, x + s(2f), h.toFloat(), fill); x += step }

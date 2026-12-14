@@ -39,7 +39,7 @@ class MainActivity : Activity() {
         Ui.init(this)
         app = App(this)
         Art.onLoaded = { runOnUiThread { app.redraw() } }
-        Pal.dark = app.store.dark
+        Pal.dark = app.store.dark; Pal.liso = app.store.bgStyle == "liso"
         Sfx.enabled = app.store.sounds; Sfx.init()
         topView = TopView(this, app)
         bottomView = BottomView(this, app)

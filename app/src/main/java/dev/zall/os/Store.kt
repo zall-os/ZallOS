@@ -64,6 +64,8 @@ class Store(ctx: Context) {
     var raManaged: Boolean get() = p.getBoolean("ra_managed", true); set(v) = p.edit().putBoolean("ra_managed", v).apply()
     var raNintendo: Boolean get() = p.getBoolean("ra_nintendo", true); set(v) = p.edit().putBoolean("ra_nintendo", v).apply()
     /** no carrossel de capas: mostrar a logo do jogo (quando houver) no lugar do nome escrito */
+    /** fundo: "grid" (quadriculado) ou "liso" (cor lisa com bolas grandes e discretas; tela de baixo minimalista) */
+    var bgStyle: String get() = p.getString("bg_style", "grid") ?: "grid"; set(v) = p.edit().putString("bg_style", v).apply()
     var listLogo: Boolean get() = p.getBoolean("list_logo", true); set(v) = p.edit().putBoolean("list_logo", v).apply()
     var listStyle: String get() = p.getString("list_style", "list") ?: "list"; set(v) = p.edit().putString("list_style", v).apply()
     var homeStyle: String get() = p.getString("home_style", "grid") ?: "grid"; set(v) = p.edit().putString("home_style", v).apply()
