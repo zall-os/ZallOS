@@ -118,12 +118,16 @@ object Art {
      * fundo da tela de cima: a imagem de fundo escolhida, ou a própria capa (arte do jogo),
      * reduzida a poucos pixels; esticada de volta fica um desfoque suave e leve de desenhar
      */
-    fun backdrop(g: Game): Bitmap? = later("BLUR:${g.key}") {
-        // só arte de fundo de verdade (nunca a capa), na resolução da tela (640) com um desfoque bem leve
-        // decodifica aqui mesmo (já está fora da tela); media() agora é assíncrono e devolveria null na primeira vez
-        val src = decode(Scraper.file(g, Scraper.Kind.BACKGROUND), 1280) ?: return@later null
-        val w = 640; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
-        softBlur(Bitmap.createScaledBitmap(src, w, h, true), 2)
+    /** fundo da tela de cima: a arte do jogo já recortada no tamanho exato da tela (nítida, sem esticar nem desfocar) */
+    fun backdrop(g: Game, w: Int, h: Int): Bitmap? = later("BLUR:${g.key}:${w}x$h") {
+        val src = decode(Scraper.file(g, Scraper.Kind.BACKGROUND), maxOf(w, h) * 2) ?: return@later null
+        val k = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
+        val cw = (w / k).toInt().coerceAtMost(src.width); val ch = (h / k).toInt().coerceAtMost(src.height)
+        val crop = Bitmap.createBitmap(src, (src.width - cw) / 2, (src.height - ch) / 2, cw, ch)
+        // reduz em etapas (no máximo metade por vez) para não serrilhar, até o tamanho da tela
+        var cur = crop
+        while (cur.width / 2 >= w && cur.height / 2 >= h) cur = Bitmap.createScaledBitmap(cur, cur.width / 2, cur.height / 2, true)
+        Bitmap.createScaledBitmap(cur, w, h, true)
     }
 
     /** desfoque leve: média de caixa 3×3 repetida [passes] vezes */
@@ -152,7 +156,7 @@ object Art {
     }
 
     fun forget(g: Game, k: Scraper.Kind) {
-        cache.remove("BLUR:${g.key}"); missing.remove("BLUR:${g.key}")
+        cache.snapshot().keys.filter { it.startsWith("BLUR:${g.key}") }.forEach { cache.remove(it) }; missing.removeAll { it.startsWith("BLUR:${g.key}") }
         val p = "${k.name}:${g.key}:"
         cache.snapshot().keys.filter { it.startsWith(p) }.forEach { cache.remove(it) }
         missing.removeAll { it.startsWith(p) }

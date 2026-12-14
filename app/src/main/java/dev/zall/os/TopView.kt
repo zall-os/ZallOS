@@ -26,11 +26,11 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         }
         if (app.mode == App.Mode.LAUNCH) { app.launching?.let { Anim.cart(ui, c, context, it, width, height, now - app.launchAt) }; postInvalidateDelayed(16); return }
         // com jogo selecionado e arte disponível: fundo com a arte do jogo, sem o quadriculado
-        val bg = if (app.mode == App.Mode.LIST || app.mode == App.Mode.MEDIA || app.mode == App.Mode.ACH || app.mode == App.Mode.CFG && app.cfgFrom == App.Mode.LIST) app.game()?.takeIf { it.pkg == null }?.let { Art.backdrop(it) } else null
+        val bg = if (app.mode == App.Mode.LIST || app.mode == App.Mode.MEDIA || app.mode == App.Mode.ACH || app.mode == App.Mode.CFG && app.cfgFrom == App.Mode.LIST) app.game()?.takeIf { it.pkg == null }?.let { Art.backdrop(it, width, height) } else null
         if (bg != null) {
-            c.drawColor(Pal.bg)
-            ui.bitmap(c, bg, 0f, 0f, 640f, height / ui.u, cover = true)
-            ui.fill.color = if (Pal.dark) 0x8C1B1F27.toInt() else 0x80EEF1F5.toInt()   // véu leve: a arte aparece e o texto continua legível
+            c.drawBitmap(bg, 0f, 0f, null)   // já no tamanho exato da tela: pixel por pixel, nítido
+            // véu bem leve só para o texto continuar legível (os cartões têm fundo próprio)
+            ui.fill.color = if (Pal.dark) 0x401B1F27 else 0x40EEF1F5
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ui.fill)
         } else ui.background(c, width, height)
         when (app.mode) {
@@ -111,7 +111,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         thumb(c, g, 22f, 20f, 250f)
         // já deixa carregando o jogo de cima e o de baixo na lista: ao passar, aparecem na hora
         if (app.mode == App.Mode.LIST) app.tile()?.let { t -> val l = app.list(t.id)
-            for (n in listOf(app.gi + 1, app.gi - 1)) l.getOrNull(n)?.takeIf { it.pkg == null }?.let { Art.media(it, Scraper.Kind.COVER, (250 * ui.u).toInt()); Art.backdrop(it) } }
+            for (n in listOf(app.gi + 1, app.gi - 1)) l.getOrNull(n)?.takeIf { it.pkg == null }?.let { Art.media(it, Scraper.Kind.COVER, (250 * ui.u).toInt()); Art.backdrop(it, width, height) } }
         val x = 294f; val w = 324f
         // logo pequena demais (ampliada fica serrilhada): usa o nome escrito, que sai sempre nítido
         val logo = if (g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720)?.takeIf { it.width >= 240 || it.height >= 120 } else null
