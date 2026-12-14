@@ -327,6 +327,20 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     private var gamePos = -1f; private var gameTile = ""
     private var logoFit: android.graphics.Bitmap? = null; private var logoSrc: android.graphics.Bitmap? = null
     private val logoPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private var trimSrc: android.graphics.Bitmap? = null; private var trimOut: android.graphics.Bitmap? = null
+    /** corta a borda transparente da logo (muitas vêm com muito espaço vazio e ficam pequenas) */
+    private fun trimmed(b: android.graphics.Bitmap): android.graphics.Bitmap {
+        if (trimSrc === b) return trimOut ?: b
+        val out = runCatching {
+            val w = b.width; val h = b.height; val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h)
+            var l = w; var r = -1; var t = h; var bt = -1
+            for (y in 0 until h) { val o = y * w; for (x in 0 until w) if ((px[o + x] ushr 24) > 24) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > bt) bt = y } }
+            if (r < l || bt < t || (r - l + 1 == w && bt - t + 1 == h)) b
+            else android.graphics.Bitmap.createBitmap(b, l, t, r - l + 1, bt - t + 1)
+        }.getOrDefault(b)
+        trimSrc = b; trimOut = out; return out
+    }
+
     private fun smoothScale(b: android.graphics.Bitmap, w: Int, h: Int): android.graphics.Bitmap {
         var cur = b
         while (cur.width / 2 >= w && cur.height / 2 >= h) cur = android.graphics.Bitmap.createScaledBitmap(cur, cur.width / 2, cur.height / 2, true)
@@ -368,8 +382,10 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val logo = if (app.store.listLogo && g.pkg == null) Art.media(g, Scraper.Kind.LOGO, 720)?.takeIf { it.width >= 240 || it.height >= 120 } else null
         var y: Float
         if (logo != null) {
+            val logo = trimmed(logo)
             // logo grande, ocupando o lado direito; reduzida em etapas para o tamanho exato dos pixels (sem serrilhado)
-            val k = minOf(w / logo.width, 200f / logo.height)
+            // larga: usa a largura toda; alta/quadrada: até 230 de altura
+            val k = minOf(w / logo.width, 230f / logo.height)
             val lw = logo.width * k; val lh = logo.height * k
             y = cy - (lh + 90f) / 2
             val pw = ui.s(lw).toInt().coerceAtLeast(1); val ph = ui.s(lh).toInt().coerceAtLeast(1)
