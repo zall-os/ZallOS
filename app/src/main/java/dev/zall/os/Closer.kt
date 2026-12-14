@@ -1,0 +1,68 @@
+package dev.zall.os
+
+import android.accessibilityservice.AccessibilityService
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.concurrent.TimeUnit
+
+/**
+ * Fecha o emulador quando o jogo termina. No Android 14 um app não pode mais encerrar outro
+ * (killBackgroundProcesses só vale para o próprio app), então:
+ *  1. com root: "am force-stop";
+ *  2. sem root: este serviço de acessibilidade (o usuário liga uma vez) abre "Informações do app" do emulador
+ *     e toca em "Forçar parada" + "OK". Só age enquanto o ZallOS pediu, por no máximo 7 s, e só na tela de Configurações.
+ */
+class Closer : AccessibilityService() {
+    companion object {
+        @Volatile var instance: Closer? = null
+        @Volatile private var target: String? = null
+        @Volatile private var until = 0L
+        @Volatile private var step = 0
+
+        private val FORCE = listOf("Forçar parada", "Forçar interrupção", "Forçar paragem", "Forçar fechamento", "Force stop", "Forzar detención", "Forzar cierre")
+
+        fun available() = instance != null
+
+        /** tenta root; devolve true se fechou */
+        fun root(pkg: String): Boolean = runCatching {
+            val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "am force-stop $pkg"))
+            p.waitFor(3, TimeUnit.SECONDS) && p.exitValue() == 0
+        }.getOrDefault(false)
+
+        fun arm(pkg: String) { target = pkg; step = 0; until = System.currentTimeMillis() + 7000 }
+    }
+
+    override fun onServiceConnected() { instance = this }
+    override fun onDestroy() { instance = null; super.onDestroy() }
+    override fun onInterrupt() {}
+
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (target == null) return
+        if (System.currentTimeMillis() > until) { finish(); return }
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != "com.android.settings") return
+        if (step == 0) {
+            val btn = FORCE.asSequence().flatMap { root.findAccessibilityNodeInfosByText(it).asSequence() }.firstOrNull() ?: return
+            if (!btn.isEnabled) { finish(); return }          // já estava parado
+            if (click(btn)) step = 1
+        } else {
+            val ok = root.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull() ?: return
+            if (click(ok)) { step = 2; root.postDelayedFinish() }
+        }
+    }
+
+    private fun AccessibilityNodeInfo.postDelayedFinish() { android.os.Handler(mainLooper).postDelayed({ finish() }, 350) }
+
+    private fun click(n: AccessibilityNodeInfo): Boolean {
+        var x: AccessibilityNodeInfo? = n
+        while (x != null && !x.isClickable) x = x.parent
+        return x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    /** sai da tela de Configurações e volta para o ZallOS */
+    private fun finish() {
+        if (target == null) return
+        target = null
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+}

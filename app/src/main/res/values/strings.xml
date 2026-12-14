@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="closer_desc">Deixa o ZallOS fechar o emulador quando você sai do jogo pela tela de baixo, para ele não ficar aberto gastando desempenho. O ZallOS só abre a tela "Informações do app" do emulador e toca em "Forçar parada"; não lê nem guarda nada do que aparece na tela.</string>
+</resources>

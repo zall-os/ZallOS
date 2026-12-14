@@ -76,30 +76,64 @@ object Itch {
         cookies.clear()
         val base = g.title.substringBefore(" (").substringBefore(" [").trim()
         progress("Procurando ${base} no itch.io…")
-        val pages = search(base).sortedByDescending { p -> val slug = norm(p.substringAfterLast('/')); if (slug == norm(base)) 2 else if (norm(base).startsWith(slug) || slug.startsWith(norm(base))) 1 else 0 }
+        val nb = norm(base)
+        fun score(p: String): Int { val slug = norm(p.substringAfterLast('/')); return when { slug == nb -> 3; nb.startsWith(slug) || slug.startsWith(nb) -> 2; slug.contains(nb) || nb.contains(slug) -> 1; else -> 0 } }
+        // só páginas cujo nome parece o do jogo (senão baixava jogos de outros)
+        val pages = search(base).map { it to score(it) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(2)
+        if (pages.isEmpty()) return null
         var fallback: Pair<String, ByteArray>? = null
+        var tries = 0
         for (page in pages) {
             val html = runCatching { text(page) }.getOrNull() ?: continue
             if (Regex("\"min_price\":([1-9])").containsMatchIn(html)) continue        // só jogos gratuitos
             val token = csrf(html) ?: continue
             val dlPage = runCatching { JSONObject(text("$page/download_url", "csrf_token=" + URLEncoder.encode(token, "UTF-8"))).optString("url") }.getOrNull()
             val listHtml = if (!dlPage.isNullOrEmpty()) runCatching { text(dlPage) }.getOrNull() ?: html else html
-            val ids = Regex("data-upload_id=\"(\\d+)\"").findAll(listHtml).map { it.groupValues[1] }.distinct().toList()
-            for (id in ids) {
+            // escolhe pelo nome do arquivo ANTES de baixar: a ROM do sistema primeiro; versões de PC, manuais e trilhas ficam de fora
+            val ups = uploads(listHtml).map { it to rank(s, it.second, it.third) }.filter { it.second > -5 }.sortedByDescending { it.second }
+            for ((u, r) in ups) {
+                if (tries >= 3 || (r <= 0 && tries >= 1)) break
+                tries++
                 val tok = csrf(listHtml) ?: token
                 val url = runCatching {
-                    JSONObject(text("$page/file/$id?source=view_game&as_props=1&after_download_lightbox=true", "csrf_token=" + URLEncoder.encode(tok, "UTF-8"))).optString("url")
+                    JSONObject(text("$page/file/${u.first}?source=view_game&as_props=1&after_download_lightbox=true", "csrf_token=" + URLEncoder.encode(tok, "UTF-8"))).optString("url")
                 }.getOrNull()?.takeIf { it.isNotEmpty() } ?: continue
                 progress("Baixando ${base}…")
-                val (fname, data) = runCatching { bytes(url, 128L * 1024 * 1024) { p -> progress("Baixando ${base}… $p%") } }.getOrNull() ?: continue
+                val (fname, data) = runCatching { bytes(url, 64L * 1024 * 1024) { p -> progress("Baixando ${base}… $p%") } }.getOrNull() ?: continue
                 for ((name, rom) in roms(s, fname, data)) {
                     val h = Cheevos.hashBytes(s.id, rom)
                     if (h != null && h.lowercase() in g.hashes) return Result(save(s, roots, name, rom), true)
                     if (fallback == null) fallback = name to rom
                 }
+                if (fallback != null) break          // achou a ROM nesta página: não baixa mais nada
             }
+            if (fallback != null || tries >= 3) break
         }
         return fallback?.let { Result(save(s, roots, it.first, it.second), false) }
+    }
+
+    /** arquivos da página: (id, nome, tamanho em MB) */
+    private fun uploads(html: String): List<Triple<String, String, Double>> =
+        html.split("class=\"upload\"").drop(1).mapNotNull { b ->
+            val id = Regex("data-upload_id=\"(\\d+)\"").find(b)?.groupValues?.get(1) ?: return@mapNotNull null
+            val name = Regex("class=\"name\" title=\"([^\"]*)\"").find(b)?.groupValues?.get(1) ?: ""
+            val sz = Regex("([\\d.]+)\\s*(kB|MB|GB)").find(b)?.let { m -> val v = m.groupValues[1].toDoubleOrNull() ?: 0.0; when (m.groupValues[2]) { "kB" -> v / 1024; "GB" -> v * 1024; else -> v } } ?: 0.0
+            Triple(id, name, sz)
+        }
+
+    /** nota do arquivo pelo nome: + se parece a ROM do sistema, − se é versão de PC/celular, manual, trilha… */
+    private fun rank(s: Sys, name: String, mb: Double): Int {
+        if (mb > 64) return -9
+        val n = name.lowercase()
+        var r = 0
+        val words = listOf(s.short.lowercase(), s.name.lowercase(), "rom", "cart", "cartridge") + s.exts.map { ".$it" } + when (s.id) {
+            "gb" -> listOf("game boy", "gameboy", "dmg"); "gbc" -> listOf("game boy color", "gbc", "cgb"); "gba" -> listOf("game boy advance", "gba")
+            "nes" -> listOf("nes", "famicom"); "snes" -> listOf("snes", "super nintendo", "sfc"); "md" -> listOf("genesis", "mega drive", "megadrive", "sega")
+            else -> emptyList() }
+        if (words.any { it.isNotBlank() && n.contains(it) }) r += 3
+        if (listOf("windows", "win64", "win32", ".exe", "mac", "linux", "android", ".apk", "html", "web", "source", "soundtrack", "ost", "wallpaper", "artbook").any { n.contains(it) }) r -= 3
+        if (n.contains("manual") && r <= 0) r -= 3
+        return r
     }
 
     /** ROMs do sistema dentro do arquivo baixado (solto ou dentro de .zip) */

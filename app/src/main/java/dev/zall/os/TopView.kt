@@ -173,8 +173,17 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             }
         }
         val p = Cheevos.cached(g)
-        ui.card(c, x, y, w, h, 18f)
+        // cartão meio transparente: a arte do fundo aparece por trás; os emblemas ficam sólidos
+        ui.card(c, x, y, w, h, 18f, (Pal.card and 0x00FFFFFF) or (0x99 shl 24))
         ui.txt(c, "🏆 Conquistas", x + 14f, y + 28f, 16f, Pal.text, weight = 900)
+        // selo no canto: conquistas ligadas (conta conectada e jogo com suporte), em qualquer emulador
+        if (g.pkg == null && Cheevos.supports(g)) {
+            val on = Cheevos.connected(st)
+            val lbl = if (on) "● Ligado · ${st.raUser}" else "○ Desligado"
+            val lw = ui.width(lbl, 12f, 800) + 20f
+            ui.round(c, x + w - 14f - lw, y + 11f, lw, 24f, 12f, if (on) 0xFF21A35E.toInt() else 0xFF6B7585.toInt())
+            ui.txt(c, lbl, x + w - 14f - lw / 2, y + 28f, 12f, Color.WHITE, align = android.graphics.Paint.Align.CENTER, weight = 800)
+        }
         when {
             msg != null -> ui.txt(c, msg, x + 14f, y + 54f, 13f, Pal.muted, maxW = w - 28f, weight = 700)
             !Cheevos.known(g) -> ui.txt(c, "Buscando no RetroAchievements…", x + 14f, y + 54f, 13f, Pal.muted, weight = 700)
@@ -194,6 +203,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
                 order.take(cols * rows).forEachIndexed { i, a ->
                     val bx = x + 14f + (i % cols) * (bs + gap); val by = y + 60f + (i / cols) * (bs + gap)
                     val b = Cheevos.badge(a.badge, a.earned)
+                    ui.round(c, bx, by, bs, bs, 8f, Pal.card)   // base sólida, sem transparência
                     if (b != null) ui.bitmap(c, b, bx, by, bs, bs, 8f) else ui.round(c, bx, by, bs, bs, 8f, Pal.track)
                     if (a.earned) ui.border(c, bx, by, bs, bs, 8f, 0xFFFFB800.toInt(), 2.5f)
                 }

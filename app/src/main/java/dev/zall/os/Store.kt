@@ -51,6 +51,9 @@ class Store(ctx: Context) {
     var closeEmu: Boolean get() = p.getBoolean("close_emu", true); set(v) = p.edit().putBoolean("close_emu", v).apply()
     /** visual do Início: "grid" (blocos) ou "carousel" (carrossel vertical) */
     /** visual da lista de jogos: "list" (linhas) ou "carousel" (capas em carrossel, nome do lado) */
+    /** quantos slots de save aparecem para o jogo (começa com 4) */
+    fun slotCount(k: String) = p.getInt("slots_$k", 4)
+    fun setSlotCount(k: String, n: Int) = p.edit().putInt("slots_$k", n).apply()
     var listStyle: String get() = p.getString("list_style", "list") ?: "list"; set(v) = p.edit().putString("list_style", v).apply()
     var homeStyle: String get() = p.getString("home_style", "grid") ?: "grid"; set(v) = p.edit().putString("home_style", v).apply()
     var emuAuto: Boolean get() = p.getBoolean("emu_auto", true); set(v) = p.edit().putBoolean("emu_auto", v).apply()

@@ -442,10 +442,8 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         // botões grandes para o dedo
         val btns = mutableListOf<Triple<String, Int, () -> Unit>>()
         if (isRa) {
-            btns += Triple("Salvar", 0xFF21B573.toInt()) { app.raCommand("SAVE_STATE", "Estado salvo") }
-            btns += Triple("Carregar", 0xFF2F8CFF.toInt()) { app.raCommand("LOAD_STATE", "Estado carregado") }
-            btns += Triple("Slot −", 0xFF6B7585.toInt()) { app.raCommand("STATE_SLOT_MINUS", "Slot anterior") }
-            btns += Triple("Slot +", 0xFF6B7585.toInt()) { app.raCommand("STATE_SLOT_PLUS", "Próximo slot") }
+            btns += Triple("Salvar · slot ${app.slot}", 0xFF21B573.toInt()) { app.saveSlot() }
+            btns += Triple("Carregar · slot ${app.slot}", 0xFF2F8CFF.toInt()) { app.loadSlot() }
             btns += Triple("Menu", 0xFF7B5CFF.toInt()) { app.raCommand("MENU_TOGGLE", "Menu do RetroArch") }
         }
         btns += Triple(if (isRa) "Fechar jogo" else "Voltar ao ZallOS", 0xFFE04848.toInt()) { app.endPlay(quit = true) }
@@ -456,7 +454,59 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.txt(c, label, x + bw / 2, 134f, 14f, Color.WHITE, maxW = bw - 8f, align = Paint.Align.CENTER)
             hit(x, 106f, bw, 44f, f)
         }
-        achList(c, g, 164f)
+        // abas: conquistas | saves (os saves só no RetroArch, que aceita comandos)
+        if (isRa) {
+            var tx = 16f
+            listOf("🏆 Conquistas", "💾 Saves").forEachIndexed { i, t ->
+                val w = ui.width(t, 13f) + 26f; val on = i == app.playTab
+                if (on) ui.round(c, tx, 160f, w, 30f, 15f, Pal.accent) else ui.card(c, tx, 160f, w, 30f, 15f)
+                ui.txt(c, t, tx + w / 2, 180f, 13f, if (on) Color.WHITE else Pal.text, align = Paint.Align.CENTER)
+                hit(tx, 160f, w, 30f) { app.pickPlayTab(i) }
+                tx += w + 6f
+            }
+            if (app.playTab == 1) { slotsGrid(c, g, 198f); return }
+            achList(c, g, 198f)
+        } else achList(c, g, 164f)
+    }
+
+    // ---------- grade de slots com a fotinho de onde o jogo foi salvo ----------
+    private val thumbs = HashMap<String, android.graphics.Bitmap?>()
+    private fun thumb(f: java.io.File): android.graphics.Bitmap? {
+        val k = f.path + ":" + f.lastModified()
+        if (thumbs.containsKey(k)) return thumbs[k]
+        thumbs[k] = null
+        Thread { val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+            val b = runCatching { android.graphics.BitmapFactory.decodeFile(f.path, o) }.getOrNull()
+            post { thumbs[k] = b; invalidate() } }.start()
+        return null
+    }
+
+    private fun slotsGrid(c: Canvas, g: Game, y0: Float) {
+        val slots = app.slots
+        val cols = 4; val gap = 8f; val cw = (608f - gap * (cols - 1)) / cols
+        val ch = minOf(118f, (H - 46f - y0 - 6f - gap) / 2)
+        val ih = ch - 28f
+        val cards = slots.size + 1
+        for (i in 0 until minOf(cards, 8)) {
+            val x = 16f + (i % cols) * (cw + gap); val y = y0 + (i / cols) * (ch + gap)
+            if (i == slots.size) {   // + novo slot
+                ui.card(c, x, y, cw, ch, 14f); ui.txt(c, "+", x + cw / 2, y + ch / 2 + 4f, 30f, Pal.muted, align = Paint.Align.CENTER)
+                ui.txt(c, "Novo slot", x + cw / 2, y + ch - 10f, 12f, Pal.muted, align = Paint.Align.CENTER)
+                hit(x, y, cw, ch) { app.addSlot() }
+                continue
+            }
+            val s = slots[i]; val sel = s.n == app.slot
+            ui.card(c, x, y, cw, ch, 14f)
+            val b = s.thumb?.let { thumb(it) }
+            if (b != null) ui.bitmap(c, b, x + 4f, y + 4f, cw - 8f, ih, 10f, cover = true)
+            else { ui.round(c, x + 4f, y + 4f, cw - 8f, ih, 10f, Pal.track)
+                ui.txt(c, if (s.state != null) "sem foto" else "vazio", x + cw / 2, y + 4f + ih / 2 + 5f, 12f, Pal.muted, align = Paint.Align.CENTER) }
+            val label = "Slot ${s.n}" + if (s.time > 0) " · " + android.text.format.DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), 60_000L).toString().lowercase() else ""
+            ui.txt(c, label, x + 8f, y + ch - 9f, 11f, Pal.text, maxW = cw - 14f, weight = 800)
+            if (sel) ui.border(c, x, y, cw, ch, 14f, Pal.accent, 3f)
+            hit(x, y, cw, ch) { app.pickSlot(s.n) }
+        }
+        if (slots.isEmpty()) ui.txt(c, "Lendo os saves…", 320f, y0 + 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
     }
 
     /** lista de conquistas com emblemas e páginas (usada no painel de jogo e no X da lista) */

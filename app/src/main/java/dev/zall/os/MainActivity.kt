@@ -313,10 +313,31 @@ class MainActivity : Activity() {
 
     /** fecha um app que está em segundo plano (o Android só deixa fechar quem não está na frente) */
     fun closeApp(pkg: String) {
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-        runCatching { am.killBackgroundProcesses(pkg) }
-        window.decorView.postDelayed({ runCatching { am.killBackgroundProcesses(pkg) } }, 2500)
+        if (android.os.Build.VERSION.SDK_INT < 34) {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            runCatching { am.killBackgroundProcesses(pkg) }
+            window.decorView.postDelayed({ runCatching { am.killBackgroundProcesses(pkg) } }, 2500)
+            return
+        }
+        // Android 14: root, ou o atalho de acessibilidade que toca em "Forçar parada"
+        Thread {
+            if (Closer.root(pkg)) return@Thread
+            runOnUiThread {
+                if (!Closer.available()) {
+                    if (!app.store.flag("closer_tip")) { app.store.setFlag("closer_tip"); app.say("Para fechar o emulador de verdade: Opções › Emuladores › Permitir fechar emuladores") }
+                    return@runOnUiThread
+                }
+                Closer.arm(pkg)
+                val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                // abre na tela de cima (onde o jogo estava), para a de baixo continuar no ZallOS
+                val d = otherDisplay()?.displayId
+                runCatching { if (d != null) startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(d).toBundle()) else startActivity(i) }
+            }
+        }.start()
     }
+
+    fun openAccessibility() { runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
 
     /** o emulador ainda está aberto? (pelo uso recente do sistema; se não der para saber, considera aberto) */
     fun isRunning(pkg: String): Boolean = true

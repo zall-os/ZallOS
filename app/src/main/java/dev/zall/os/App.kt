@@ -158,6 +158,8 @@ class App(val act: MainActivity) {
                 }
             }
             o.add(1, Opt("Fechar o emulador ao sair do jogo", if (store.closeEmu) "‹ Sim ›" else "‹ Não ›", true) { store.closeEmu = !store.closeEmu })
+            if (android.os.Build.VERSION.SDK_INT >= 34) o.add(2, Opt("Permitir fechar emuladores", if (Closer.available()) "✓ ligado" else "ligar ›") {
+                if (!Closer.available()) { act.openAccessibility(); say("Ligue \"ZallOS · fechar emuladores\" (em Apps instalados/baixados)") } })
             o.add(1, Opt("Atualizar emuladores sozinho", if (store.emuAuto) "‹ Sim ›" else "‹ Não ›", true) { store.emuAuto = !store.emuAuto })
             o.add(2, Opt("Procurar atualizações", emuUpd ?: "›") { checkEmus(manual = true) })
             o.add(3, Opt("Otimizar PPSSPP para o RG DS", "›") { tunePpsspp() })
@@ -546,7 +548,7 @@ class App(val act: MainActivity) {
         val err = Launcher.launch(act, g, store, top)
         if (err != null) { act.restoreTop(); mode = Mode.LIST; Sfx.play(Sfx.S.ERROR); say(err); return }
         openPkg = if (g.pkg == null) playEmu?.let { Launcher.resolvePackage(act, it, store) } else null
-        if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; mode = Mode.PLAY; act.enterPlay() }
+        if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; playTab = 0; slot = 1; slots = emptyList(); mode = Mode.PLAY; act.enterPlay() }
         else mode = Mode.LIST
         redraw()
     }
@@ -563,6 +565,18 @@ class App(val act: MainActivity) {
     }
 
     fun raCommand(cmd: String, msg: String) { RaCmd.send(cmd); say(msg) }
+
+    // ---------- saves por slot (aba da tela de baixo durante o jogo) ----------
+    var playTab = 0; var slot = 1; var slots: List<Saves.Slot> = emptyList()
+    fun refreshSlots() { val g = playing ?: return; Thread { val l = Saves.list(act, g, store.slotCount(g.key)); act.runOnUiThread { slots = l; redraw() } }.start() }
+    fun pickPlayTab(t: Int) { playTab = t; if (t == 1) refreshSlots(); redraw() }
+    fun pickSlot(n: Int) { slot = n; redraw() }
+    fun addSlot() { val g = playing ?: return; val n = store.slotCount(g.key) + 1; if (n > 7) { say("Até 7 slots"); return }; store.setSlotCount(g.key, n); slot = n; refreshSlots() }
+    fun saveSlot() { val g = playing ?: return; val n = slot; busy = "Salvando no slot $n…"; redraw()
+        Thread { val m = Saves.save(act, g, n); act.runOnUiThread { busy = null; say(m); Sfx.play(Sfx.S.DONE) }; refreshSlots() }.start() }
+    fun loadSlot() { val g = playing ?: return; val n = slot
+        if (slots.firstOrNull { it.n == n }?.state == null) { say("O slot $n está vazio"); return }
+        Thread { val m = Saves.load(g, n); act.runOnUiThread { say(m) } }.start() }
 
     private fun chooseMedia() {
         val g = game() ?: return; val m = mediaList().getOrNull(mi) ?: return; val k = mediaKind()
