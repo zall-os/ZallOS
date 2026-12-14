@@ -548,6 +548,9 @@ class App(val act: MainActivity) {
         val err = Launcher.launch(act, g, store, top)
         if (err != null) { act.restoreTop(); mode = Mode.LIST; Sfx.play(Sfx.S.ERROR); say(err); return }
         openPkg = if (g.pkg == null) playEmu?.let { Launcher.resolvePackage(act, it, store) } else null
+        // SeedlessDS 1.0.3+: só abre jogos de pastas adicionadas na biblioteca dele
+        if (playEmu?.id == "seedlessds" && !store.flag("seedless_tip")) { store.setFlag("seedless_tip")
+            say("Se o SeedlessDS não abrir o jogo: na Biblioteca dele, adicione a pasta Roms/NDS (uma vez só)") }
         if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; playTab = 0; slot = 1; slots = emptyList(); mode = Mode.PLAY; act.enterPlay() }
         else mode = Mode.LIST
         redraw()

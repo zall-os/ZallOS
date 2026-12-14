@@ -60,10 +60,20 @@ object Itch {
     private fun csrf(html: String) = Regex("name=\"csrf_token\" value=\"([^\"]+)\"").find(html)?.groupValues?.get(1)
 
     /** páginas de jogo encontradas na busca do itch.io, na ordem do site */
-    private fun search(title: String): List<String> {
+    /** (página, título) dos jogos achados na busca do itch.io */
+    private fun search(title: String): List<Pair<String, String>> {
         val html = text("https://itch.io/search?q=" + URLEncoder.encode(title, "UTF-8"))
-        return Regex("href=\"(https://[a-z0-9-]+\\.itch\\.io/[a-z0-9-]+)\"").findAll(html).map { it.groupValues[1] }
-            .filter { !it.contains("-ost") && !it.contains("soundtrack") }.distinct().take(4).toList()
+        return Regex("class=\"title game_link\"[^>]*href=\"(https://[a-z0-9-]+\\.itch\\.io/[a-z0-9-]+)\"[^>]*>([^<]*)").findAll(html)
+            .map { it.groupValues[1] to android.text.Html.fromHtml(it.groupValues[2], 0).toString().trim() }
+            .filter { !it.second.contains("OST", false) && !it.second.contains("soundtrack", true) }.distinctBy { it.first }.take(12).toList()
+    }
+
+    /** semelhança de títulos: fração das palavras do nome do jogo que aparecem no título achado (0..1) */
+    private fun similar(a: String, b: String): Float {
+        fun words(x: String) = x.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length > 1 && it !in setOf("the", "of", "and", "a") }.toSet()
+        val wa = words(a); val wb = words(b); if (wa.isEmpty() || wb.isEmpty()) return 0f
+        if (norm(a) == norm(b)) return 1f
+        return (wa intersect wb).size.toFloat() / maxOf(wa.size, wb.size)
     }
 
     private fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
@@ -75,11 +85,15 @@ object Itch {
     fun install(s: Sys, g: Library.RaGame, roots: List<File>, progress: (String) -> Unit): Result? {
         cookies.clear()
         val base = g.title.substringBefore(" (").substringBefore(" [").trim()
+        // 1º Homebrew Hub (arquivo direto, GB/GBC/GBA/NES); 2º itch.io
+        hub(s, g, base, roots, progress)?.let { return it }
         progress("Procurando ${base} no itch.io…")
         val nb = norm(base)
-        fun score(p: String): Int { val slug = norm(p.substringAfterLast('/')); return when { slug == nb -> 3; nb.startsWith(slug) || slug.startsWith(nb) -> 2; slug.contains(nb) || nb.contains(slug) -> 1; else -> 0 } }
-        // só páginas cujo nome parece o do jogo (senão baixava jogos de outros)
-        val pages = search(base).map { it to score(it) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(2)
+        val found = runCatching { search(base) }.getOrDefault(emptyList()) +
+            runCatching { search(base.substringBefore(":").substringBefore(" - ").trim()).takeIf { base.contains(':') || base.contains(" - ") } ?: emptyList() }.getOrDefault(emptyList())
+        // só páginas cujo título parece o do jogo (senão baixava jogos de outros)
+        val pages = found.distinctBy { it.first }.map { (p, t) -> p to maxOf(similar(base, t), if (norm(p.substringAfterLast('/')) == nb) 1f else 0f) }
+            .filter { it.second >= 0.6f }.sortedByDescending { it.second }.map { it.first }.take(3)
         if (pages.isEmpty()) return null
         var fallback: Pair<String, ByteArray>? = null
         var tries = 0
@@ -110,6 +124,37 @@ object Itch {
             if (fallback != null || tries >= 3) break
         }
         return fallback?.let { Result(save(s, roots, it.first, it.second), false) }
+    }
+
+    /** Homebrew Hub (hh.gbdev.io): banco aberto de homebrew com o arquivo do jogo para baixar direto */
+    private fun hub(s: Sys, g: Library.RaGame, base: String, roots: List<File>, progress: (String) -> Unit): Result? {
+        val plats = when (s.id) { "gb" -> setOf("GB"); "gbc" -> setOf("GBC", "GB"); "gba" -> setOf("GBA"); "nes" -> setOf("NES"); else -> return null }
+        progress("Procurando ${base} no Homebrew Hub…")
+        val js = runCatching { JSONObject(text("https://hh3.gbdev.io/api/search?q=" + URLEncoder.encode(base, "UTF-8") + "&page_size=20")) }.getOrNull() ?: return null
+        val arr = js.optJSONArray("entries") ?: return null
+        val cands = (0 until arr.length()).map { arr.getJSONObject(it) }
+            .filter { it.optString("platform") in plats && similar(base, it.optString("title")) >= 0.6f }
+            .sortedByDescending { similar(base, it.optString("title")) }
+        var fallback: Pair<String, ByteArray>? = null
+        for (e in cands.take(3)) {
+            val files = e.optJSONArray("files") ?: continue
+            for (i in 0 until files.length()) {
+                val f = files.getJSONObject(i); val fn = f.optString("filename")
+                if (fn.substringAfterLast('.', "").lowercase() !in s.exts && !fn.endsWith(".zip", true)) continue
+                val url = "https://hh3.gbdev.io/static/${e.optString("basepath")}/entries/${e.optString("slug")}/" + URLEncoder.encode(fn, "UTF-8").replace("+", "%20")
+                progress("Baixando ${base}…")
+                val (name, data) = runCatching { bytes(url, 64L * 1024 * 1024) { p -> progress("Baixando ${base}… $p%") } }.getOrNull() ?: continue
+                val roms = if (data.size > 4 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte()) roms(s, name, data) else listOf(fn to data)
+                for ((n, rom) in roms) {
+                    val h = Cheevos.hashBytes(s.id, rom)
+                    if (h != null && h.lowercase() in g.hashes) return Result(save(s, roots, n, rom), true)
+                    if (fallback == null) fallback = n to rom
+                }
+            }
+        }
+        // achou o jogo certo pelo nome, mas versão diferente: guarda mesmo assim (melhor que nada) só se o título bateu em cheio
+        return fallback?.takeIf { cands.firstOrNull()?.let { similar(base, it.optString("title")) >= 0.99f } == true }
+            ?.let { Result(save(s, roots, it.first, it.second), false) }
     }
 
     /** arquivos da página: (id, nome, tamanho em MB) */
