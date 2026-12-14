@@ -553,7 +553,10 @@ class App(val act: MainActivity) {
         }.start()
     }
 
-    fun closeOpen() { openPkg?.let { act.closeApp(it) }; openPkg = null }
+    fun closeOpen() { openPkg?.let { closingUntil = System.currentTimeMillis() + 5000; act.closeApp(it) }; openPkg = null }
+
+    /** enquanto um emulador está sendo fechado, o próximo jogo espera (senão o fechamento pegava o jogo novo) */
+    @Volatile var closingUntil = 0L
 
     private var resumeSlot = -1
     private var raChecked = false
@@ -575,7 +578,9 @@ class App(val act: MainActivity) {
     private fun reallyLaunch(g: Game, e: Emu?) {
         launching = g; launchAt = System.currentTimeMillis(); mode = Mode.LAUNCH; playEmu = e
         Sfx.play(Sfx.S.LAUNCH)
-        act.window.decorView.postDelayed({ doLaunch(g) }, 2500)
+        val wait = (closingUntil - System.currentTimeMillis()).coerceAtLeast(0L)
+        if (wait > 0) say("Terminando de fechar o emulador…")
+        act.window.decorView.postDelayed({ doLaunch(g) }, 2500 + wait)
     }
 
     private fun doLaunch(g: Game) {
@@ -609,6 +614,7 @@ class App(val act: MainActivity) {
      * um pedido para abrir OUTRO jogo, ele se encerra sozinho (finish + exit). Usamos isso: só se ele ainda estiver aberto.
      */
     private fun raKill(pkg: String, always: Boolean = false, done: (() -> Unit)? = null) = Thread {
+        closingUntil = System.currentTimeMillis() + 8000
         val running = Saves.running()
         if (running) {
             RaCmd.send("QUIT"); Thread.sleep(1200)
@@ -619,6 +625,7 @@ class App(val act: MainActivity) {
         if (running || always) {
             act.runOnUiThread { act.closeApp(pkg) }; Thread.sleep(3000)
         }
+        closingUntil = System.currentTimeMillis() + 800   // um respiro para o Android terminar de matar o processo
         done?.let { act.runOnUiThread(it) }
     }.start()
 

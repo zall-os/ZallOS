@@ -43,7 +43,7 @@ object RaConfig {
         val want = linkedMapOf(
             "network_cmd_enable" to "true", "network_cmd_port" to "55355",   // botões Salvar/Carregar/Fechar da tela de baixo
             "savestate_thumbnail_enable" to "true",                           // fotinho de cada slot
-            "config_save_on_exit" to "true",
+            "config_save_on_exit" to "false",   // o ZallOS cuida da configuração; gravar ao sair + forçar parada podia corromper o arquivo
             "cheevos_enable" to if (store.raUser.isNotEmpty()) "true" else "false",
             "cheevos_hardcore_mode_enable" to "false",
         )
