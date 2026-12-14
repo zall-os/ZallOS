@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 class TopView(ctx: Context, private val app: App) : View(ctx) {
     private val ui = Ui()
     private var phase = 0f
+    private var lastBg: android.graphics.Bitmap? = null; private var lastBgAt = 0L
 
     override fun onDraw(c: Canvas) {
         ui.u = width / 640f
@@ -26,7 +27,14 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         }
         if (app.mode == App.Mode.LAUNCH) { app.launching?.let { Anim.cart(ui, c, context, it, width, height, now - app.launchAt) }; postInvalidateDelayed(16); return }
         // com jogo selecionado e arte disponível: fundo com a arte do jogo, sem o quadriculado
-        val bg = if (app.mode == App.Mode.LIST || app.mode == App.Mode.MEDIA || app.mode == App.Mode.ACH || app.mode == App.Mode.CFG && app.cfgFrom == App.Mode.LIST) app.game()?.takeIf { it.pkg == null }?.let { Art.backdrop(it, width, height) } else null
+        val inGame = app.mode == App.Mode.LIST || app.mode == App.Mode.MEDIA || app.mode == App.Mode.ACH || app.mode == App.Mode.CFG && app.cfgFrom == App.Mode.LIST
+        val fresh = if (inGame) app.game()?.takeIf { it.pkg == null }?.let { Art.backdrop(it, width, height) } else null
+        // passando rápido: enquanto o fundo do jogo novo carrega, segura o último (antes piscava o fundo azul entre um e outro)
+        val bg = when {
+            fresh != null -> fresh.also { lastBg = it; lastBgAt = now }
+            inGame && lastBg != null && (app.moving() || now - lastBgAt < 700) -> lastBg
+            else -> null
+        }
         if (bg != null) {
             c.drawBitmap(bg, 0f, 0f, null)   // já no tamanho exato da tela: pixel por pixel, nítido
             // véu bem leve só para o texto continuar legível (os cartões têm fundo próprio)

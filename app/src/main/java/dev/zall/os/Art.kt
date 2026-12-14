@@ -9,7 +9,8 @@ import java.io.File
 
 /** Imagens: artes dos sistemas (ZallEngine, no APK) e capas/logos/fundos baixados. Com cache pequeno. */
 object Art {
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    // memória para as imagens: 1/5 do que o app pode usar (entre 24 e 64 MB), para não ficar recarregando ao passar rápido
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt().coerceIn(24 shl 20, 64 shl 20)) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val missing: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
