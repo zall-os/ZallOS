@@ -532,7 +532,9 @@ class App(val act: MainActivity) {
 
     fun closeOpen() { openPkg?.let { act.closeApp(it) }; openPkg = null }
 
-    private fun startLaunch(g: Game, e: Emu?) {
+    private var resumeSlot = -1
+    private fun startLaunch(g: Game, e: Emu?, resumeSlot: Int = -1) {
+        this.resumeSlot = resumeSlot
         // primeira vez no RetroArch sem login de jogo: pede a senha uma vez (dá para pular)
         if (e?.core != null && store.raManaged && store.raUser.isNotEmpty() && store.raToken.isEmpty() && !store.flag("ra_login_asked")) {
             store.setFlag("ra_login_asked"); act.askRaGameLogin(then = { startLaunch(g, e) }); return
@@ -563,6 +565,8 @@ class App(val act: MainActivity) {
         if (playEmu?.id == "seedlessds" && !store.flag("seedless_tip")) { store.setFlag("seedless_tip")
             say("Se o SeedlessDS disser \"Can't open game\": na Biblioteca dele, adicione a pasta onde estão seus jogos de DS (uma vez só)") }
         if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; playTab = 0; slot = 1; slots = emptyList(); Saves.reset(); mode = Mode.PLAY; act.enterPlay() }
+        // reabriu depois do login: volta para onde estava
+        if (resumeSlot >= 0) { val n = resumeSlot; resumeSlot = -1; act.window.decorView.postDelayed({ Thread { Saves.load(g, n) }.start() }, 6000) }
         else mode = Mode.LIST
         redraw()
     }
@@ -576,6 +580,22 @@ class App(val act: MainActivity) {
         act.leavePlay()
         if (quit && store.closeEmu) act.window.decorView.postDelayed({ closeOpen() }, 1500)
         redraw()
+    }
+
+    /** login do RetroAchievements a partir do jogo: o RetroArch só lê o login ao abrir, então salva, fecha e reabre o jogo */
+    fun raLoginFromPlay() {
+        val g = playing ?: return; val e = playEmu
+        act.askRaGameLogin(then = {
+            if (store.raToken.isEmpty()) return@askRaGameLogin
+            say("Salvando e reabrindo o jogo com as conquistas…")
+            Thread {
+                runCatching { Saves.save(act, g, 9) }   // guarda onde estava (slot 9) antes de reabrir
+                act.runOnUiThread {
+                    endPlay(quit = true)
+                    act.window.decorView.postDelayed({ mode = Mode.LIST; startLaunch(g, e, resumeSlot = 9) }, 2500)
+                }
+            }.start()
+        })
     }
 
     fun raCommand(cmd: String, msg: String) { RaCmd.send(cmd); say(msg) }

@@ -500,9 +500,18 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val isRa = app.playEmu?.id?.startsWith("ra_") == true
         val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 160)
         if (cover != null) ui.boxArt(c, cover, 16f, 40f, 56f, 56f, 6f, center = true) else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, 16f, 40f, 56f)
-        ui.txt(c, g.title, 84f, 62f, 17f, Pal.text, maxW = 380f)
+        ui.txt(c, g.title, 84f, 62f, 17f, Pal.text, maxW = if (isRa) 270f else 380f)
         val min = (System.currentTimeMillis() - app.playAt) / 60_000
         ui.txt(c, "jogando há ${min} min · ${app.playEmu?.name ?: "app"}", 84f, 84f, 12f, Pal.muted, bold = false)
+        // login do RetroAchievements no RetroArch, direto daqui
+        if (isRa && app.store.raUser.isNotEmpty()) {
+            val on = app.store.raToken.isNotEmpty()
+            val lbl = if (on) "🏆 ● ${app.store.raUser}" else "🏆 Entrar no RetroAchievements ›"
+            val lw = ui.width(lbl, 12f, 800) + 24f
+            ui.round(c, 624f - lw, 44f, lw, 30f, 15f, if (on) 0xFF21A35E.toInt() else 0xFFF2843A.toInt())
+            ui.txt(c, lbl, 624f - lw / 2, 64f, 12f, Color.WHITE, align = Paint.Align.CENTER, weight = 800)
+            hit(624f - lw, 44f, lw, 30f) { if (on) app.say("RetroArch conectado como ${app.store.raUser} ✓") else app.raLoginFromPlay() }
+        }
         // botões grandes para o dedo
         val btns = mutableListOf<Triple<String, Int, () -> Unit>>()
         if (isRa) {
