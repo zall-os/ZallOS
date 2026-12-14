@@ -46,6 +46,8 @@ class MainActivity : Activity() {
         if (!hasStorage()) askStorage() else rescan()
         // procura atualização uma vez por dia
         if (System.currentTimeMillis() - app.store.lastUpdateCheck > 86_400_000L && online()) app.checkUpdate(manual = false)
+        // emuladores: uma vez por dia, só no Wi‑Fi (APKs grandes) e se a opção estiver ligada
+        if (app.store.emuAuto && System.currentTimeMillis() - app.store.lastEmuCheck > 86_400_000L && wifiOn()) app.checkEmus(manual = false)
         if (app.mode == App.Mode.BOOT) {
             window.decorView.postDelayed({ Sfx.play(Sfx.S.BOOT) }, 650)   // quando o logo quica
             window.decorView.postDelayed({ app.endBoot() }, 3400)

@@ -157,6 +157,9 @@ class App(val act: MainActivity) {
                     store.setEmu(s.id, ids[i])
                 }
             }
+            o.add(1, Opt("Atualizar emuladores sozinho", if (store.emuAuto) "‹ Sim ›" else "‹ Não ›", true) { store.emuAuto = !store.emuAuto })
+            o.add(2, Opt("Procurar atualizações", emuUpd ?: "›") { checkEmus(manual = true) })
+            o.add(3, Opt("Otimizar PPSSPP para o RG DS", "›") { tunePpsspp() })
             o
         }
         "Visual" -> listOf(
@@ -554,6 +557,43 @@ class App(val act: MainActivity) {
     }
 
     // ---------- atualização do ZallOS ----------
+    var emuUpd: String? = null
+
+    /** procura versão nova dos emuladores instalados e atualiza um por um (o Android pode pedir confirmação) */
+    fun checkEmus(manual: Boolean) {
+        if (!act.online()) { if (manual) say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
+        if (installing != null) return
+        if (manual) { emuUpd = "procurando…"; redraw() }
+        Thread {
+            val ups = Installer.updates(act, store)
+            store.lastEmuCheck = System.currentTimeMillis()
+            act.runOnUiThread {
+                emuUpd = if (ups.isEmpty()) "✓ tudo em dia" else "${ups.size} atualizando…"
+                if (ups.isEmpty()) { if (manual) say("Os emuladores já estão na versão mais nova") }
+                else if (manual || store.emuAuto) updateEmus(ups)
+                redraw()
+            }
+        }.start()
+    }
+
+    private fun updateEmus(ups: List<Installer.Upd>) {
+        val u = ups.firstOrNull() ?: run { installing = null; emuUpd = "✓ tudo em dia"; redraw(); return }
+        installing = "Atualizando ${u.emu.name} ${u.from} → ${u.to}"; redraw()
+        Thread {
+            val err = Installer.install(act, u.emu, store) { p -> act.runOnUiThread { installing = p.replace("Baixando", "Atualizando"); redraw() } }
+            act.runOnUiThread {
+                if (err != null) say(err) else say("${u.emu.name} atualizado para ${u.to}")
+                updateEmus(ups.drop(1))
+            }
+        }.start()
+    }
+
+    /** grava no ppsspp.ini as opções que rendem melhor na tela 640×480 do RG DS */
+    private fun tunePpsspp() {
+        val r = runCatching { Ppsspp.tune() }.getOrElse { "Não consegui mexer na configuração: ${it.message}" }
+        say(r); redraw()
+    }
+
     fun checkUpdate(manual: Boolean) {
         if (manual && !act.online()) { say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
         if (manual) { busy = "Procurando atualização…"; redraw() }

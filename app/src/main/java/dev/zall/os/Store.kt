@@ -48,6 +48,11 @@ class Store(ctx: Context) {
         get() = p.getBoolean("swap_ab", false)
         set(v) = p.edit().putBoolean("swap_ab", v).apply()
 
+    var emuAuto: Boolean get() = p.getBoolean("emu_auto", true); set(v) = p.edit().putBoolean("emu_auto", v).apply()
+    var lastEmuCheck: Long get() = p.getLong("emu_check", 0L); set(v) = p.edit().putLong("emu_check", v).apply()
+    /** versão (tag do GitHub) que o ZallOS instalou de cada emulador */
+    fun emuTag(emu: String): String? = p.getString("emutag_$emu", null)
+    fun setEmuTag(emu: String, tag: String) = p.edit().putString("emutag_$emu", tag).apply()
     fun flag(k: String) = p.getBoolean("flag_$k", false)
     fun setFlag(k: String) = p.edit().putBoolean("flag_$k", true).apply()
 

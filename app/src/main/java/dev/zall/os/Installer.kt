@@ -42,7 +42,7 @@ object Installer {
     fun install(ctx: Context, e: Emu, store: Store, progress: (String) -> Unit): String? = runCatching {
         val inst = e.install ?: return "O ${e.name} não tem download configurado"
         progress("Procurando a versão mais nova do ${e.name}…")
-        val url = resolveUrl(inst) ?: return "Não achei o APK do ${e.name} no GitHub"
+        val (url, tag) = resolve(inst) ?: return "Não achei o APK do ${e.name} no GitHub"
         val apk = File(ctx.externalCacheDir ?: ctx.cacheDir, "emu-${e.id}.apk")
         download(url, apk) { pct -> progress("Baixando ${e.name}… $pct%") }
         // guarda o nome do pacote: assim o ZallOS acha o emulador mesmo sem conhecer o pacote antes (Pocket Native)
@@ -50,8 +50,39 @@ object Installer {
             ?: return "O arquivo baixado do ${e.name} não é um APK válido"
         progress("Instalando ${e.name}…")
         commit(ctx, apk, e.name)
+        store.setEmuTag(e.id, tag)
         null
     }.getOrElse { "Falha ao baixar o ${e.name}: ${it.message}" }
+
+    // ---------- atualização dos emuladores ----------
+    data class Upd(val emu: Emu, val pkg: String, val from: String, val to: String)
+
+    /** compara versões pelos números ("v1.18.1" < "1.19"); null se não der para ler */
+    private fun newer(a: String, b: String): Boolean? {
+        val na = Regex("\\d+").findAll(a).map { it.value.toInt() }.toList(); val nb = Regex("\\d+").findAll(b).map { it.value.toInt() }.toList()
+        if (na.isEmpty() || nb.isEmpty()) return null
+        for (i in 0 until maxOf(na.size, nb.size)) { val x = na.getOrElse(i) { 0 }; val y = nb.getOrElse(i) { 0 }; if (x != y) return x > y }
+        return false
+    }
+
+    /** emuladores instalados que têm versão nova no lugar oficial (roda fora da thread da tela) */
+    fun updates(ctx: Context, store: Store): List<Upd> = installable().mapNotNull { e ->
+        runCatching {
+            val pkg = Launcher.resolvePackage(ctx, e, store) ?: return@mapNotNull null
+            if (pkg.endsWith("gold")) return@mapNotNull null              // versão paga: quem atualiza é a loja
+            val have = ctx.packageManager.getPackageInfo(pkg, 0).versionName ?: ""
+            val tag = latestTag(e.install!!) ?: return@mapNotNull null
+            val mine = store.emuTag(e.id)
+            val isNew = when { mine != null -> mine != tag && newer(tag, mine) != false; else -> newer(tag, have) == true }
+            if (isNew) Upd(e, pkg, have.ifEmpty { mine ?: "?" }, tag.removePrefix("v")) else null
+        }.getOrNull()
+    }
+
+    private fun latestTag(i: Install): String? {
+        val arr = JSONArray(get("https://api.github.com/repos/${i.github}/releases?per_page=10"))
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+            .firstOrNull { !it.optBoolean("prerelease") && !it.optBoolean("draft") }?.getString("tag_name")
+    }
 
     /** baixa um APK de um endereço e manda instalar (usado também para atualizar o próprio ZallOS) */
     fun installUrl(ctx: Context, url: String, name: String, file: String, progress: (String) -> Unit): String? = runCatching {
@@ -62,23 +93,27 @@ object Installer {
         null
     }.getOrElse { "Falha ao baixar $name: ${it.message}" }
 
-    private fun resolveUrl(i: Install): String? {
+    /** endereço do APK mais novo e a tag da versão */
+    private fun resolve(i: Install): Pair<String, String>? {
         val arr = JSONArray(get("https://api.github.com/repos/${i.github}/releases?per_page=10"))
         val rel = (0 until arr.length()).map { arr.getJSONObject(it) }
             .firstOrNull { !it.optBoolean("prerelease") && !it.optBoolean("draft") } ?: return null
+        val tag = rel.getString("tag_name")
         if (i.url != null) {
-            val ver = rel.getString("tag_name").removePrefix("v")
-            return i.url.replace("{ver}", ver).replace("{ver_}", ver.replace('.', '_'))
+            val ver = tag.removePrefix("v")
+            return i.url.replace("{ver}", ver).replace("{ver_}", ver.replace('.', '_')) to tag
         }
         val rx = Regex(i.asset ?: "\\.apk$")
         val assets = rel.getJSONArray("assets")
         return (0 until assets.length()).map { assets.getJSONObject(it) }
-            .firstOrNull { rx.containsMatchIn(it.getString("name")) }?.getString("browser_download_url")
+            .firstOrNull { rx.containsMatchIn(it.getString("name")) }?.getString("browser_download_url")?.let { it to tag }
     }
 
     private fun commit(ctx: Context, apk: File, name: String) {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        // Android 12+: se foi o ZallOS que instalou, a atualização entra sem perguntar (senão o Android pede confirmação, normal)
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         val id = pi.createSession(params)
         pi.openSession(id).use { s ->
             apk.inputStream().use { inp -> s.openWrite("base.apk", 0, apk.length()).use { out -> inp.copyTo(out); s.fsync(out) } }
