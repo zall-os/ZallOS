@@ -120,7 +120,8 @@ object Art {
      */
     fun backdrop(g: Game): Bitmap? = later("BLUR:${g.key}") {
         // só arte de fundo de verdade (nunca a capa), na resolução da tela (640) com um desfoque bem leve
-        val src = media(g, Scraper.Kind.BACKGROUND, 1280) ?: return@later null
+        // decodifica aqui mesmo (já está fora da tela); media() agora é assíncrono e devolveria null na primeira vez
+        val src = decode(Scraper.file(g, Scraper.Kind.BACKGROUND), 1280) ?: return@later null
         val w = 640; val h = maxOf(1, (src.height * w / src.width.toFloat()).toInt())
         softBlur(Bitmap.createScaledBitmap(src, w, h, true), 2)
     }

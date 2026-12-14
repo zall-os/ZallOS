@@ -338,9 +338,9 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val mine = app.owned(app.libSysNow()?.id ?: "")
         rows(c, all, app.vi, rowH = 62f, draw = { r, x, y, _ ->
             if (r is String) {   // ações do jogo grátis
-                val col = when { r.startsWith("Baixar") -> 0xFFFA5C5C.toInt(); r.startsWith("Já") -> 0xFF21A35E.toInt(); else -> 0xFFF2843A.toInt() }
+                val col = when { r.startsWith("Baixar") -> 0xFFFA5C5C.toInt(); r.startsWith("Já") -> 0xFF21A35E.toInt(); r.startsWith("Abrir") -> 0xFF6B7585.toInt(); else -> 0xFFF2843A.toInt() }
                 ui.round(c, x + 12f, y + 13f, 36f, 36f, 10f, col)
-                ui.txt(c, if (r.startsWith("Já")) "⇩" else "↗", x + 30f, y + 38f, 18f, Color.WHITE, align = Paint.Align.CENTER)
+                ui.txt(c, if (r.startsWith("Já") || r.startsWith("Baixar")) "⇩" else "↗", x + 30f, y + 38f, 18f, Color.WHITE, align = Paint.Align.CENTER)
                 ui.txt(c, r, x + 60f, y + 37f, 15f, Pal.text, maxW = 520f)
                 return@rows
             }

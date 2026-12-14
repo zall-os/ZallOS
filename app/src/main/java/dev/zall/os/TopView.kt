@@ -236,7 +236,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         ui.card(c, 22f, 210f, 596f, (height / ui.u) - 226f, 18f)
         val lines = buildList {
             if (owns) add("✓ Você tem este jogo numa versão aceita: as conquistas vão funcionar.")
-            else if (g.homebrew) { add("Jogo grátis (homebrew): o autor distribui de graça."); add("A › Baixar no itch.io, depois \"Já baixei\" traz o arquivo para a sua lista.") }
+            else if (g.homebrew) { add("Jogo grátis (homebrew): o autor distribui de graça."); add("A › Baixar para o console: baixa da página do autor e já põe na sua lista.") }
             else add("Você ainda não tem este jogo (ou tem uma versão que o RetroAchievements não aceita).")
             if (vs?.any { it.ptbr && it.patch != null } == true) add("Tem tradução PT‑BR com patch: em Versões, escolha a PT‑BR e o ZallOS aplica na sua ROM.")
             else if (vs?.any { it.ptbr } == true) add("Tem versão PT‑BR aceita (sem patch no RetroAchievements).")
