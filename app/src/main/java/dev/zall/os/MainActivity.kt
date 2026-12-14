@@ -282,6 +282,15 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null).show()
     }
 
+    fun askText(title: String, hint: String, initial: String, done: (String) -> Unit) {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val t = EditText(this).apply { this.hint = hint; setText(initial); setSingleLine(); selectAll() }
+        val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(t, LinearLayout.LayoutParams(-1, -2)) }
+        AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton("OK") { _, _ -> done(t.text.toString().trim()) }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     fun askSgdb() {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val key = EditText(this).apply { hint = "chave da API"; setText(app.store.sgdbKey); setSingleLine() }

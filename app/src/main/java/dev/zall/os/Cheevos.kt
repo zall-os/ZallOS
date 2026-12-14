@@ -32,6 +32,30 @@ object Cheevos {
 
     fun connected(store: Store) = store.raUser.isNotEmpty() && store.raKey.isNotEmpty()
     fun supports(g: Game) = g.pkg == null && g.sys in CONSOLE
+    fun consoleId(sys: String) = CONSOLE[sys]
+    fun api(path: String) = get(path)
+
+    /** lista completa de jogos do console (com hashes), guardada por 7 dias */
+    fun gameList(store: Store, sys: String): JSONArray? {
+        val cid = CONSOLE[sys] ?: return null
+        val f = File(dir, "games-$cid.json")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7 * 86_400_000L) refreshList(store, cid)
+        return runCatching { JSONArray(f.readText()) }.getOrNull()
+    }
+
+    private fun refreshList(store: Store, cid: Int) {
+        val raw = get("API_GetGameList.php?i=$cid&h=1&f=1&y=${enc(store.raKey)}")
+        val arr = JSONArray(raw)
+        val map = JSONObject()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i); val hs = o.optJSONArray("Hashes") ?: continue
+            for (j in 0 until hs.length()) map.put(hs.getString(j).lowercase(), o.getInt("ID"))
+        }
+        dir.mkdirs()
+        File(dir, "games-$cid.json").writeText(raw)
+        File(dir, "hashes-$cid.json").writeText(map.toString())
+        synchronized(indexes) { indexes.remove(cid) }
+    }
 
     /** Confere a conta e guarda a foto do perfil. null = ok, senão a mensagem de erro. */
     fun login(store: Store, user: String, key: String): String? = runCatching {
@@ -126,16 +150,7 @@ object Cheevos {
         val hash = cachedHash(g) ?: return null
         val f = File(dir, "hashes-$cid.json")
         index(cid)?.let { m -> if (System.currentTimeMillis() - f.lastModified() < 7 * 86_400_000L || hash in m) return m[hash] }
-        run {
-            val arr = JSONArray(get("API_GetGameList.php?i=$cid&h=1&f=1&y=${enc(store.raKey)}"))
-            val map = JSONObject()
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i); val hs = o.optJSONArray("Hashes") ?: continue
-                for (j in 0 until hs.length()) map.put(hs.getString(j).lowercase(), o.getInt("ID"))
-            }
-            f.parentFile?.mkdirs(); f.writeText(map.toString())
-            synchronized(indexes) { indexes.remove(cid) }
-        }
+        refreshList(store, cid)
         return index(cid)?.get(hash)
     }
 
@@ -153,7 +168,7 @@ object Cheevos {
         hashes ?: runCatching { JSONObject(File(dir, "romhash.json").readText()).let { o -> o.keys().asSequence().associateWith { o.getString(it) }.toMutableMap() } }
             .getOrDefault(mutableMapOf()).also { hashes = it }
     }
-    private fun cachedHash(g: Game): String? {
+    fun cachedHash(g: Game): String? {
         val k = romKey(g)
         romHashes()[k]?.let { return it }
         val h = hash(g) ?: return null
@@ -165,8 +180,12 @@ object Cheevos {
     fun hash(g: Game): String? = runCatching {
         if (g.sys == "arc") return md5(File(g.path).nameWithoutExtension.toByteArray())
         if (g.sys == "nds" && File(g.path).extension.equals("nds", true)) return ndsHashFile(File(g.path))
-        val bytes = readRom(File(g.path)) ?: return null
-        when (g.sys) {
+        hashBytes(g.sys, readRom(File(g.path)) ?: return null)
+    }.getOrNull()
+
+    /** hash dos bytes da ROM pelas regras do rcheevos (o mesmo usado para conferir o patch aplicado) */
+    fun hashBytes(sys: String, bytes: ByteArray): String? = runCatching {
+        when (sys) {
             "nes" -> md5(if (bytes.size > 16 && bytes[0] == 'N'.code.toByte() && bytes[1] == 'E'.code.toByte() && bytes[3] == 0x1A.toByte()) bytes.copyOfRange(16, bytes.size) else bytes)
             "snes" -> md5(if (bytes.size % 8192 == 512) bytes.copyOfRange(512, bytes.size) else bytes)
             "n64" -> md5(n64BigEndian(bytes))
@@ -217,7 +236,7 @@ object Cheevos {
     private fun md5(b: ByteArray) = MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
 
     // ---------- rede ----------
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000; readTimeout = 30_000; setRequestProperty("User-Agent", "ZallOS/" + BuildConfig.VERSION_NAME)
     }

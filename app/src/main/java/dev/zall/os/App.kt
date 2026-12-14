@@ -7,7 +7,7 @@ import android.view.View
 class App(val act: MainActivity) {
     val store = Store(act)
 
-    enum class Mode { BOOT, SETUP, HOME, LIST, OPTIONS, MEDIA, EMUS, LAUNCH, PLAY, ACH, CFG }
+    enum class Mode { BOOT, SETUP, HOME, LIST, OPTIONS, MEDIA, EMUS, LAUNCH, PLAY, ACH, CFG, LIB, LIBGAME }
     data class Tile(val id: String, val name: String, val short: String, val color: Int)
     data class Opt(val label: String, val value: String = "", val cycle: Boolean = false, val run: (Int) -> Unit)
 
@@ -36,7 +36,8 @@ class App(val act: MainActivity) {
     // ---------- dados ----------
     fun all() = games.values.flatten()
     fun tiles(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, store.sysColor(it.id, it.color)) } +
-        listOf(Tile("rec", "Recentes", "⟲", 0xFF20A4B8.toInt()), Tile("fav", "Favoritos", "★", 0xFFFFB800.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
+        listOf(Tile("rec", "Recentes", "⟲", 0xFF20A4B8.toInt()), Tile("fav", "Favoritos", "★", 0xFFFFB800.toInt()),
+            Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
     fun tile() = tiles().getOrNull(si)
     fun list(id: String): List<Game> = when (id) {
         "rec" -> store.recent().mapNotNull { k -> all().firstOrNull { it.key == k } }
@@ -187,6 +188,104 @@ class App(val act: MainActivity) {
         }.start()
     }
 
+    // ---------- Biblioteca do RetroAchievements ----------
+    var libSys = 0; var li = 0; var vi = 0; var libFilter = 0; var libQuery = ""
+    var libLoading: String? = null; var libScan: String? = null
+    private val ownedBySys = HashMap<String, Map<String, Game>>()
+    private var scanToken = 0
+    val libFilters = listOf("Todos", "Tenho", "PT‑BR")
+
+    fun libSystems() = Library.systems().sortedByDescending { (games[it.id]?.size ?: 0) > 0 }
+    fun libSysNow() = libSystems().getOrNull(libSys)
+    fun owned(sys: String) = ownedBySys[sys] ?: emptyMap()
+    fun ownsGame(r: Library.RaGame) = owned(libSysNow()?.id ?: "").let { o -> r.hashes.any { it in o } }
+    fun libList(): List<Library.RaGame> {
+        val s = libSysNow() ?: return emptyList()
+        var l = Library.cachedGames(s.id) ?: return emptyList()
+        if (libQuery.isNotEmpty()) { val w = libQuery.lowercase().split(' ').filter { it.isNotEmpty() }; l = l.filter { g -> w.all { it in g.title.lowercase() } } }
+        return when (libFilter) {
+            1 -> l.filter { ownsGame(it) }
+            2 -> l.filter { Library.cachedVersions(it.id)?.any { v -> v.ptbr } == true }
+            else -> l
+        }
+    }
+    fun libGame() = libList().getOrNull(li)
+    fun libVersions(): List<Library.Version> = libGame()?.let { Library.cachedVersions(it.id) } ?: emptyList()
+
+    fun openLibrary() {
+        if (!Cheevos.connected(store)) { say("Conecte o RetroAchievements em Opções › Conta para usar a Biblioteca"); return }
+        mode = Mode.LIB; li = 0; loadLib()
+    }
+
+    fun pickLibSys(i: Int) { val n = libSystems().size; if (n == 0) return; libSys = (i + n) % n; li = 0; loadLib() }
+    fun pickLibFilter(f: Int) { libFilter = f; li = 0; if (f == 2) scanTranslations(); redraw() }
+
+    private fun loadLib() {
+        val s = libSysNow() ?: return
+        if (Library.cachedGames(s.id) == null) libLoading = "Baixando a lista de ${s.name} do RetroAchievements…"
+        Thread {
+            val r = runCatching { Library.games(store, s.id) }
+            // seus jogos deste sistema: calcula o hash de cada ROM (só na primeira vez)
+            val mine = runCatching { Library.owned(games[s.id] ?: emptyList()) }.getOrDefault(emptyMap())
+            act.runOnUiThread {
+                libLoading = null; ownedBySys[s.id] = mine
+                r.onFailure { say("Falha ao baixar a lista: ${it.message}") }
+                if (libFilter == 2) scanTranslations()
+                redraw()
+            }
+        }.start()
+    }
+
+    /** filtro PT-BR: confere as versões de cada jogo aos poucos (fica guardado; da próxima vez é na hora) */
+    private fun scanTranslations() {
+        val s = libSysNow() ?: return
+        val all = Library.cachedGames(s.id) ?: return
+        val todo = all.filter { Library.cachedVersions(it.id) == null }
+        if (todo.isEmpty()) { libScan = null; return }
+        val token = ++scanToken
+        Thread {
+            todo.forEachIndexed { i, g ->
+                if (token != scanToken || mode != Mode.LIB || libFilter != 2) return@Thread
+                runCatching { Library.versions(store, g.id) }
+                act.runOnUiThread { libScan = "Procurando traduções PT‑BR… ${i + 1}/${todo.size}"; if (i % 5 == 4) redraw() }
+                Thread.sleep(120)
+            }
+            act.runOnUiThread { libScan = null; redraw() }
+        }.start()
+    }
+
+    private fun loadVersions(g: Library.RaGame) {
+        if (Library.cachedVersions(g.id) == null) libLoading = "Buscando as versões aceitas…"
+        Thread {
+            val r = runCatching { Library.versions(store, g.id) }
+            act.runOnUiThread { libLoading = null; r.onFailure { say("Falha: ${it.message}") }; redraw() }
+        }.start()
+    }
+
+    /** A numa versão: se você tem, avisa; se tem patch de tradução, aplica na sua ROM */
+    private fun versionAction() {
+        val g = libGame() ?: return; val v = libVersions().getOrNull(vi) ?: return; val s = libSysNow() ?: return
+        val mine = owned(s.id)
+        if (v.md5 in mine) { say("Você já tem esta versão: ${java.io.File(mine[v.md5]!!.path).name}"); return }
+        if (v.patch == null) { say("Esta versão não tem patch. Use o seu próprio arquivo desta versão."); return }
+        val bases = g.hashes.mapNotNull { mine[it] }
+        if (bases.isEmpty()) { say("Você precisa ter uma ROM deste jogo para aplicar a tradução"); return }
+        libLoading = "Baixando e aplicando o patch…"; redraw()
+        Thread {
+            val r = runCatching { Library.applyPatch(s.id, v, bases) }
+            act.runOnUiThread {
+                libLoading = null
+                r.onSuccess { f -> Sfx.play(Sfx.S.DONE); say("Pronto ✓ ${f.name}"); act.rescan(); ownedBySys.remove(s.id); loadLib() }
+                r.onFailure { Sfx.play(Sfx.S.ERROR); say(it.message ?: "Falha ao aplicar o patch") }
+                redraw()
+            }
+        }.start()
+    }
+
+    fun tapLib(i: Int) { if (i == li) confirm() else li = i; redraw() }
+    fun tapVersion(i: Int) { if (i == vi) confirm() else vi = i; redraw() }
+    fun tapLibFilter(i: Int) = pickLibFilter(i)
+
     fun tapOptTab(i: Int) { optTab = i; oi = 0; redraw() }
 
     // ---------- botões (só os códigos padrão do Android; o ZallOS não mexe nos botões dos emuladores) ----------
@@ -217,9 +316,11 @@ class App(val act: MainActivity) {
         }
         when (r) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
-            "A" -> confirm(); "B" -> back(); "Y" -> fav(); "START" -> start(); "X" -> if (mode == Mode.MEDIA) askSearch() else openAchievements()
-            "L" -> if (mode == Mode.OPTIONS) { optTab = (optTab + optTabs.size - 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
-            "R" -> if (mode == Mode.OPTIONS) { optTab = (optTab + 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
+            "A" -> confirm(); "B" -> back(); "START" -> start()
+            "Y" -> if (mode == Mode.LIB) pickLibFilter((libFilter + 1) % 3) else fav()
+            "X" -> when (mode) { Mode.MEDIA -> askSearch(); Mode.LIB -> act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", libQuery) { libQuery = it; li = 0; redraw() }; else -> openAchievements() }
+            "L" -> if (mode == Mode.LIB) pickLibSys(libSys - 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + optTabs.size - 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(-1, 0)
+            "R" -> if (mode == Mode.LIB) pickLibSys(libSys + 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) move(1, 0)
         }
         redraw(); return true
     }
@@ -245,6 +346,8 @@ class App(val act: MainActivity) {
                 if (dx != 0) o.getOrNull(ci)?.takeIf { it.cycle }?.run?.invoke(dx)
                 else ci = (ci + dy).coerceIn(0, maxOf(0, o.size - 1))
             }
+            Mode.LIB -> { val n = libList().size; if (n > 0) li = (li + dy + dx * 6).coerceIn(0, n - 1) }
+            Mode.LIBGAME -> { val n = libVersions().size; if (n > 0) vi = (vi + dy).coerceIn(0, n - 1) }
             Mode.ACH -> if (dy != 0 || dx != 0) achPage = maxOf(0, achPage + dy + dx)
             Mode.EMUS -> ei = (ei + dy).coerceIn(0, maxOf(0, emuRows().size - 1))
             Mode.MEDIA -> { if (dx != 0) { mediaTab = (mediaTab + dx + 3) % 3; mi = 0; found = null } else mi = (mi + dy).coerceIn(0, maxOf(0, mediaList().size - 1)) }
@@ -254,7 +357,9 @@ class App(val act: MainActivity) {
 
     fun confirm() {
         when (mode) {
-            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else { mode = Mode.LIST; gi = 0 } }
+            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else if (t.id == "lib") openLibrary() else { mode = Mode.LIST; gi = 0 } }
+            Mode.LIB -> libGame()?.let { mode = Mode.LIBGAME; vi = 0; loadVersions(it) }
+            Mode.LIBGAME -> versionAction()
             Mode.LIST -> {
                 val g = game() ?: return
                 val e = if (g.pkg == null) Catalog.sys(g.sys)?.let { Launcher.emuFor(store, it) } else null
@@ -277,7 +382,8 @@ class App(val act: MainActivity) {
     fun back() {
         if (mode == Mode.SETUP) { if (step > 0) { step--; oi = 0 }; return }
         if (mode == Mode.MEDIA && found != null) { found = null; mi = 0; return }
-        mode = when (mode) { Mode.CFG -> cfgFrom; Mode.ACH -> Mode.LIST; Mode.EMUS -> if (store.setupDone) Mode.OPTIONS else Mode.SETUP; Mode.MEDIA -> Mode.LIST; Mode.LIST, Mode.OPTIONS -> Mode.HOME; else -> mode }
+        if (mode == Mode.LIB && libQuery.isNotEmpty()) { libQuery = ""; li = 0; return }
+        mode = when (mode) { Mode.LIBGAME -> Mode.LIB; Mode.LIB -> Mode.HOME; Mode.CFG -> cfgFrom; Mode.ACH -> Mode.LIST; Mode.EMUS -> if (store.setupDone) Mode.OPTIONS else Mode.SETUP; Mode.MEDIA -> Mode.LIST; Mode.LIST, Mode.OPTIONS -> Mode.HOME; else -> mode }
     }
 
     /** X na lista de jogos (ou tocar em "Conquistas"): todas as conquistas do jogo na tela de baixo */

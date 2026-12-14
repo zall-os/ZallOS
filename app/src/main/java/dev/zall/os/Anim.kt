@@ -101,7 +101,7 @@ object Anim {
         ui.round(c, x0 + 18, y0 + 58, 194f, 226f, 14f, 0xFFFFFDF7.toInt())
         ui.border(c, x0 + 18, y0 + 58, 194f, 226f, 14f, Pal.ink, 7f)
         val cover = if (g.pkg != null) Art.appIcon(ctx, g.pkg) else Art.media(g, Scraper.Kind.COVER, 360)
-        if (cover != null) ui.bitmap(c, cover, x0 + 26, y0 + 66, 178f, 178f, 8f, cover = true) else ui.generatedCover(c, g, col, x0 + 26, y0 + 66, 178f)
+        if (cover != null) ui.boxArt(c, cover, x0 + 26, y0 + 66, 178f, 178f, 6f, center = true) else ui.generatedCover(c, g, col, x0 + 26, y0 + 66, 178f)
         ui.border(c, x0 + 26, y0 + 66, 178f, 178f, 8f, Pal.ink, 4f)
         val name = if (g.title.length > 22) g.title.take(21) + "…" else g.title
         ui.inked(c, name, x0 + 115 - ui.width(name, 15f) / 2, y0 + 270, 15f, Color.WHITE, 4f)

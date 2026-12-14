@@ -41,6 +41,8 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.LIST -> list(c)
             App.Mode.OPTIONS -> options(c)
             App.Mode.CFG -> cfg(c)
+            App.Mode.LIB -> library(c)
+            App.Mode.LIBGAME -> libVersions(c)
             App.Mode.SETUP -> {
                 val st = app.steps[app.step]
                 header(c, st.title, "${app.step + 1}/${app.steps.size}", st.color, st.art)
@@ -92,6 +94,8 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> emptyList()
             App.Mode.OPTIONS -> listOf("A" to "Selecionar", "L/R" to "Aba", "B" to "Voltar")
             App.Mode.CFG -> listOf("A" to "Selecionar", "◀▶" to "Mudar", "B" to "Voltar")
+            App.Mode.LIB -> listOf("A" to "Versões", "Y" to "Filtro", "X" to "Procurar", "L/R" to "Sistema")
+            App.Mode.LIBGAME -> listOf("A" to "Usar / traduzir", "B" to "Voltar")
             App.Mode.MEDIA -> listOf("A" to "Usar", "X" to "Buscar nome", "L/R" to "Aba", "B" to "Voltar")
             App.Mode.SETUP -> listOf("A" to "Selecionar", "B" to "Voltar")
             App.Mode.EMUS -> listOf("A" to "Instalar", "START" to "Instalar os que faltam", "B" to "Voltar")
@@ -121,7 +125,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.round(c, ix, iy, ic, ic, 18f, t.color)
             Art.system(context, t.id)?.let { ui.fit(c, it, ix + 3f, iy + 3f, ic - 6f, ic - 6f) }
                 ?: ui.txt(c, t.short, ix + ic / 2, iy + ic * .62f, 18f, Color.WHITE, align = Paint.Align.CENTER)
-            ui.txt(c, if (t.id == "md") "Mega Drive" else t.short.takeIf { t.id !in setOf("rec", "fav", "opt", "and", "arc") } ?: t.name.removePrefix("Jogos "),
+            ui.txt(c, if (t.id == "md") "Mega Drive" else t.short.takeIf { t.id !in setOf("rec", "fav", "opt", "and", "arc", "lib") } ?: t.name.removePrefix("Jogos "),
                 x + tw / 2, y + th - 12f, 12f, Pal.text, maxW = tw - 8f, align = Paint.Align.CENTER, weight = 900)
             if (sel) ui.border(c, x, y, tw, th, 18f, Pal.accent)
             hit(x, y, tw, th) { app.tapTile(i) }
@@ -184,7 +188,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         rows(c, games, app.gi, draw = { g, x, y, _ ->
             val s = Catalog.sys(g.sys)
             val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 96)
-            if (cover != null) ui.bitmap(c, cover, x + 12f, y + 10f, 38f, 38f, 10f, cover = true)
+            if (cover != null) ui.boxArt(c, cover, x + 12f, y + 10f, 38f, 38f, 5f, center = true)
             else ui.generatedCover(c, g, s?.color ?: Pal.accent, x + 12f, y + 10f, 38f)
             ui.txt(c, g.title, x + 62f, y + 36f, 15f, Pal.text, maxW = 480f)
             if (app.store.isFav(g.key)) ui.txt(c, "★", x + 590f, y + 37f, 18f, 0xFFFFB800.toInt(), align = Paint.Align.RIGHT)
@@ -206,6 +210,57 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.txt(c, o.label, x + 16f, y + 36f, 15f, Pal.text, maxW = 300f)
             ui.txt(c, o.value, x + 592f, y + 36f, 13f, if (o.value.startsWith("✓")) 0xFF21A35E.toInt() else Pal.muted, maxW = 280f, align = Paint.Align.RIGHT)
         }, tap = app::tapOption)
+    }
+
+    // ---------- Biblioteca ----------
+    private fun library(c: Canvas) {
+        val s = app.libSysNow()
+        header(c, "Biblioteca" + (s?.let { " · ${it.short}" } ?: ""), "L/R sistema", s?.let { app.store.sysColor(it.id, it.color) }, s?.id)
+        // filtros + busca
+        var tx = 16f
+        app.libFilters.forEachIndexed { i, t ->
+            val w = ui.width(t, 13f) + 24f; val on = i == app.libFilter
+            if (on) ui.round(c, tx, 84f, w, 30f, 15f, Pal.accent) else ui.card(c, tx, 84f, w, 30f, 15f)
+            ui.txt(c, t, tx + w / 2, 104f, 13f, if (on) Color.WHITE else Pal.text, align = Paint.Align.CENTER)
+            hit(tx, 84f, w, 30f) { app.tapLibFilter(i) }
+            tx += w + 6f
+        }
+        val q = if (app.libQuery.isEmpty()) "X procurar" else "“${app.libQuery}”  ✕"
+        val qw = ui.width(q, 13f) + 24f
+        ui.card(c, 624f - qw, 84f, qw, 30f, 15f); ui.txt(c, q, 624f - qw / 2, 104f, 13f, Pal.muted, align = Paint.Align.CENTER)
+        hit(624f - qw, 84f, qw, 30f) { if (app.libQuery.isEmpty()) app.act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", "") { app.libQuery = it; app.li = 0; app.redraw() } else { app.libQuery = ""; app.li = 0 } }
+        val list = app.libList()
+        if (list.isEmpty()) {
+            ui.txt(c, app.libLoading ?: app.libScan ?: when (app.libFilter) { 1 -> "Nenhum jogo seu com conquistas aqui"; 2 -> "Nenhuma tradução PT‑BR encontrada"; else -> "Nada encontrado" },
+                320f, 220f, 15f, Pal.muted, align = Paint.Align.CENTER, maxW = 600f)
+            return
+        }
+        rows(c, list, app.li, top = 124f, draw = { g, x, y, _ ->
+            val icon = Art.remote("https://media.retroachievements.org" + g.icon, (44 * ui.u).toInt()) { app.redraw() }
+            if (icon != null) ui.bitmap(c, icon, x + 10f, y + 8f, 42f, 42f, 9f) else ui.round(c, x + 10f, y + 8f, 42f, 42f, 9f, Pal.track)
+            var right = 592f
+            val owns = app.ownsGame(g)
+            val pt = Library.cachedVersions(g.id)?.any { it.ptbr } == true
+            if (owns) { val w = ui.width("✓ tenho", 11f) + 16f; right -= w; ui.round(c, x + right, y + 18f, w, 22f, 11f, 0xFF21A35E.toInt()); ui.txt(c, "✓ tenho", x + right + w / 2, y + 33f, 11f, Color.WHITE, align = Paint.Align.CENTER); right -= 6f }
+            if (pt) { val w = ui.width("PT‑BR", 11f) + 16f; right -= w; ui.round(c, x + right, y + 18f, w, 22f, 11f, 0xFF2F8CFF.toInt()); ui.txt(c, "PT‑BR", x + right + w / 2, y + 33f, 11f, Color.WHITE, align = Paint.Align.CENTER) }
+            ui.txt(c, g.title, x + 64f, y + 26f, 15f, Pal.text, maxW = right - 76f)
+            ui.txt(c, "${g.achs} conquistas · ${g.points} pts", x + 64f, y + 46f, 11f, Pal.muted, weight = 700)
+        }, tap = app::tapLib)
+    }
+
+    private fun libVersions(c: Canvas) {
+        val g = app.libGame() ?: return
+        header(c, g.title, "versões aceitas", null, null)
+        val vs = app.libVersions()
+        if (vs.isEmpty()) { ui.txt(c, app.libLoading ?: "Nenhuma versão listada", 320f, 200f, 15f, Pal.muted, align = Paint.Align.CENTER); return }
+        val mine = app.owned(app.libSysNow()?.id ?: "")
+        rows(c, vs, app.vi, rowH = 62f, draw = { v, x, y, _ ->
+            val tag = when { v.md5 in mine -> "✓ sua ROM" to 0xFF21A35E.toInt(); v.patch != null && v.ptbr -> "Traduzir ›" to 0xFF2F8CFF.toInt(); v.patch != null -> "Patch ›" to 0xFF6B7585.toInt(); else -> null }
+            var right = 592f
+            tag?.let { (t, col) -> val w = ui.width(t, 12f) + 18f; right -= w; ui.round(c, x + right, y + 19f, w, 24f, 12f, col); ui.txt(c, t, x + right + w / 2, y + 35f, 12f, Color.WHITE, align = Paint.Align.CENTER) }
+            ui.txt(c, v.name.ifEmpty { v.md5 }, x + 14f, y + 27f, 14f, if (v.ptbr) 0xFF2F8CFF.toInt() else Pal.text, maxW = right - 24f)
+            ui.txt(c, (v.labels + listOfNotNull(if (v.ptbr) "português (BR)" else null)).joinToString(" · ").ifEmpty { v.md5.take(12) + "…" }, x + 14f, y + 47f, 11f, Pal.muted, maxW = right - 24f, weight = 700)
+        }, tap = app::tapVersion)
     }
 
     private fun siteOf(type: String) = when {
@@ -243,7 +298,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         val g = app.playing ?: return
         val isRa = app.playEmu?.id?.startsWith("ra_") == true
         val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, 160)
-        if (cover != null) ui.bitmap(c, cover, 16f, 40f, 56f, 56f, 10f, cover = true) else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, 16f, 40f, 56f)
+        if (cover != null) ui.boxArt(c, cover, 16f, 40f, 56f, 56f, 6f, center = true) else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, 16f, 40f, 56f)
         ui.txt(c, g.title, 84f, 62f, 17f, Pal.text, maxW = 380f)
         val min = (System.currentTimeMillis() - app.playAt) / 60_000
         ui.txt(c, "jogando há ${min} min · ${app.playEmu?.name ?: "app"}", 84f, 84f, 12f, Pal.muted, bold = false)

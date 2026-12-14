@@ -143,6 +143,18 @@ class Ui {
     }
 
     /** encaixa mantendo a proporção dentro da caixa */
+    /**
+     * capa no formato dela (cada console tem um: DS quase quadrada, SNES deitada, GBA em pé...):
+     * cabe inteira na área, sem cortar, encostada embaixo (como a caixa em pé numa prateleira)
+     */
+    fun boxArt(c: Canvas, b: Bitmap, x: Float, y: Float, w: Float, h: Float, rad: Float, center: Boolean = false): RectF {
+        val k = minOf(w / b.width, h / b.height)
+        val bw = b.width * k; val bh = b.height * k
+        val bx = x + (w - bw) / 2; val by = if (center) y + (h - bh) / 2 else y + h - bh
+        bitmap(c, b, bx, by, bw, bh, rad)
+        return RectF(bx, by, bx + bw, by + bh)
+    }
+
     fun fit(c: Canvas, b: Bitmap, x: Float, y: Float, w: Float, h: Float, alpha: Int = 255) {
         val k = minOf(w / b.width, h / b.height)
         val bw = b.width * k; val bh = b.height * k

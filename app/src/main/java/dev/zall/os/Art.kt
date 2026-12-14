@@ -18,6 +18,41 @@ object Art {
 
     fun system(ctx: Context, id: String): Bitmap? = get("sys:$id") {
         runCatching { ctx.assets.open("systems/$id.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            ?: if (id == "lib") trophy() else null
+    }
+
+    /** troféu da Biblioteca, desenhado no traço da ZallEngine (tinta grossa, hachura e brilho), em 256×256 */
+    private fun trophy(): Bitmap {
+        val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+        val ink = 0xFF0B0606.toInt(); val gold = 0xFFFFC42E.toInt()
+        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeJoin = android.graphics.Paint.Join.ROUND; strokeCap = android.graphics.Paint.Cap.ROUND }
+        fun shape(p: android.graphics.Path, col: Int, w: Float) { fill.color = col; c.drawPath(p, fill); line.color = ink; line.strokeWidth = w; c.drawPath(p, line) }
+        fun rr(x: Float, y: Float, w: Float, h: Float, r: Float) = android.graphics.Path().apply { addRoundRect(android.graphics.RectF(x, y, x + w, y + h), r, r, android.graphics.Path.Direction.CW) }
+        // alças: tinta grossa por baixo, dourado por cima
+        for (m in listOf(1f, -1f)) {
+            val h = android.graphics.Path().apply { moveTo(128 - 48 * m, 62f); quadTo(128 - 88 * m, 60f, 128 - 84 * m, 96f); quadTo(128 - 80 * m, 126f, 128 - 40 * m, 130f) }
+            line.color = ink; line.strokeWidth = 13f; c.drawPath(h, line); line.color = gold; line.strokeWidth = 5f; c.drawPath(h, line)
+        }
+        shape(rr(114f, 160f, 28f, 30f, 4f), 0xFFE0A21B.toInt(), 4f)                   // haste
+        val cup = android.graphics.Path().apply { moveTo(78f, 48f); lineTo(178f, 48f); lineTo(174f, 118f); quadTo(168f, 156f, 128f, 164f); quadTo(88f, 156f, 82f, 118f); close() }
+        fill.color = gold; c.drawPath(cup, fill)
+        // hachura do lado da sombra
+        c.save(); c.clipPath(cup); line.color = 0x55000000; line.strokeWidth = 2.2f
+        var x = 120f; while (x < 260f) { c.drawLine(x, 170f, x + 60f, 40f, line); x += 6f }
+        c.restore()
+        line.color = ink; line.strokeWidth = 5f; c.drawPath(cup, line)
+        // estrela
+        val star = android.graphics.Path(); for (i in 0 until 10) { val a = Math.PI * i / 5; val r = if (i % 2 == 0) 30.0 else 13.0
+            val px = (128 + Math.sin(a) * r).toFloat(); val py = (102 - Math.cos(a) * r).toFloat(); if (i == 0) star.moveTo(px, py) else star.lineTo(px, py) }
+        star.close(); shape(star, 0xFFFFF3B0.toInt(), 3f)
+        shape(rr(86f, 186f, 84f, 32f, 8f), 0xFF7B5CFF.toInt(), 4f)                   // base
+        shape(rr(104f, 195f, 48f, 13f, 4f), 0xFFFFD23A.toInt(), 2.6f)                // plaquinha
+        // brilho
+        line.color = 0xCCFFFFFF.toInt(); line.strokeWidth = 4f
+        c.drawPath(android.graphics.Path().apply { moveTo(96f, 60f); quadTo(92f, 96f, 104f, 130f) }, line)
+        return b
     }
 
     /** o tamanho entra na chave: a miniatura da lista não pode ser reaproveitada esticada na capa grande */

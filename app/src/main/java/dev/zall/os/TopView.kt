@@ -41,6 +41,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             }
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> {}
             App.Mode.LIST, App.Mode.MEDIA, App.Mode.ACH -> app.game()?.let { game(c, it) } ?: banner(c)
+            App.Mode.LIB, App.Mode.LIBGAME -> libTop(c)
             App.Mode.EMUS -> bannerOf(c, "Emuladores", "Baixados do GitHub e dos sites oficiais", 0xFF6B7585.toInt(), "opt")
             App.Mode.CFG -> if (app.cfgFrom == App.Mode.LIST) app.game()?.let { game(c, it) } ?: banner(c) else banner(c)
             App.Mode.OPTIONS -> bannerOf(c, "Opções", "Conta · Conexão · Capas · Emuladores · Visual · Sistema", 0xFF6B7585.toInt(), "opt")
@@ -85,7 +86,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
 
     private fun thumb(c: Canvas, g: Game, x: Float, y: Float, size: Float) {
         val b = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, (size * ui.u).toInt().coerceAtLeast(64))
-        if (b != null) ui.bitmap(c, b, x, y, size, size, size * .12f, cover = true)
+        if (b != null) { if (g.pkg != null) ui.bitmap(c, b, x, y, size, size, size * .12f, cover = true) else ui.boxArt(c, b, x, y, size, size, size * .06f, center = size < 100f) }
         else ui.generatedCover(c, g, Catalog.sys(g.sys)?.color ?: Pal.accent, x, y, size)
     }
 
@@ -186,6 +187,46 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             }
         }
     }
+
+    /** tela de cima da Biblioteca: o jogo selecionado, se você tem, e as traduções */
+    private fun libTop(c: Canvas) {
+        val g = app.libGame()
+        val s = app.libSysNow()
+        if (g == null) {
+            bannerOf(c, "Biblioteca", s?.let { "Jogos com conquistas · ${it.name}" } ?: "", 0xFFF2843A.toInt(), s?.id ?: "rec")
+            ui.txt(c, app.libScan ?: app.libLoading ?: "Use os seus próprios jogos: o ZallOS confere quais são aceitos e aplica traduções PT‑BR.", 26f, 268f, 14f, Pal.text, maxW = 590f, weight = 700)
+            return
+        }
+        val icon = Art.remote("https://media.retroachievements.org" + g.icon, (180 * ui.u).toInt()) { postInvalidate() }
+        if (icon != null) ui.bitmap(c, icon, 22f, 20f, 170f, 170f, 22f) else ui.round(c, 22f, 20f, 170f, 170f, 22f, Pal.track)
+        ui.border(c, 22f, 20f, 170f, 170f, 22f, Pal.ink, 3f)
+        val x = 214f; val w = 404f
+        ui.wrapUp(c, g.title, x, if (ui.width(g.title, 30f, 900) > w) 78f else 62f, 30f, Pal.text, w, 34f)
+        val vs = Library.cachedVersions(g.id)
+        val owns = app.ownsGame(g)
+        var y = 100f
+        fun chip(t: String, col: Int, fg: Int = Color.WHITE) { val cw = ui.width(t, 12f) + 22f; ui.round(c, x + chipX, y, cw, 26f, 13f, col); ui.txt(c, t, x + chipX + 11f, y + 17f, 12f, fg); chipX += cw + 7f }
+        chipX = 0f
+        chip("🏆 ${g.achs} · ${g.points} pts", 0xFFFFB800.toInt(), 0xFF3A2A00.toInt())
+        if (owns) chip("✓ você tem", 0xFF21A35E.toInt())
+        if (vs?.any { it.ptbr } == true) chip("PT‑BR", 0xFF2F8CFF.toInt())
+        y = 140f
+        ui.card(c, x, y, w, 50f, 14f)
+        ui.txt(c, "VERSÕES ACEITAS", x + 12f, y + 19f, 10f, Pal.muted, spacing = 1f)
+        ui.txt(c, vs?.let { "${it.size} · ${it.count { v -> v.patch != null }} com patch · ${it.count { v -> v.ptbr }} PT‑BR" } ?: "aperte A para ver", x + 12f, y + 39f, 14f, Pal.text, maxW = w - 24f)
+        // embaixo: o que significa e o que dá para fazer
+        ui.card(c, 22f, 210f, 596f, (height / ui.u) - 226f, 18f)
+        val lines = buildList {
+            if (owns) add("✓ Você tem este jogo numa versão aceita: as conquistas vão funcionar.")
+            else add("Você ainda não tem este jogo (ou tem uma versão que o RetroAchievements não aceita).")
+            if (vs?.any { it.ptbr && it.patch != null } == true) add("Tem tradução PT‑BR com patch: em Versões, escolha a PT‑BR e o ZallOS aplica na sua ROM.")
+            else if (vs?.any { it.ptbr } == true) add("Tem versão PT‑BR aceita (sem patch no RetroAchievements).")
+            add("O ZallOS não baixa jogos: use os seus próprios arquivos.")
+        }
+        lines.forEachIndexed { i, l -> ui.txt(c, l, 38f, 244f + i * 30f, 14f, if (i == 0 && owns) 0xFF21A35E.toInt() else Pal.text, maxW = 566f, weight = 700) }
+        app.libLoading?.let { ui.txt(c, it, 38f, (height / ui.u) - 34f, 13f, Pal.muted, weight = 700) }
+    }
+    private var chipX = 0f
 
     private fun stat(c: Canvas, x: Float, y: Float, w: Float, label: String, value: String) {
         ui.card(c, x, y, w, 54f, 14f)
