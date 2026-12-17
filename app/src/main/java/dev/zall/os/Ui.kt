@@ -99,8 +99,9 @@ class Ui {
         c.restore()
     }
 
-    fun txt(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, maxW: Float = 0f, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = true,
+    fun txt(c: Canvas, str0: String, x: Float, y: Float, size: Float, color: Int, maxW: Float = 0f, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = true,
             weight: Int = if (bold) 800 else 600, spacing: Float = 0f) {
+        val str = Tr.t(str0)
         text.textSize = s(size); text.color = color; text.textAlign = align
         text.typeface = font(weight); text.letterSpacing = spacing / size
         var t = str
@@ -113,7 +114,8 @@ class Ui {
     }
 
     /** texto em até [lines] linhas quebrando nas palavras; devolve quantas linhas usou. y é a base da ÚLTIMA linha (texto cresce para cima, como no banner) */
-    fun wrapUp(c: Canvas, str: String, x: Float, y: Float, size: Float, color: Int, maxW: Float, lineH: Float, weight: Int = 900, lines: Int = 2): Int {
+    fun wrapUp(c: Canvas, str0: String, x: Float, y: Float, size: Float, color: Int, maxW: Float, lineH: Float, weight: Int = 900, lines: Int = 2): Int {
+        val str = Tr.t(str0)
         text.textSize = s(size); text.typeface = font(weight); text.textAlign = Paint.Align.LEFT
         val out = mutableListOf<String>(); var cur = ""
         for (w in str.split(' ')) {
@@ -136,7 +138,7 @@ class Ui {
         c.drawText(str, s(x), s(y), text)
     }
 
-    fun width(str: String, size: Float, weight: Int = 800): Float { text.textSize = s(size); text.typeface = font(weight); return text.measureText(str) / u }
+    fun width(str: String, size: Float, weight: Int = 800): Float { text.textSize = s(size); text.typeface = font(weight); return text.measureText(Tr.t(str)) / u }
 
     fun bitmap(c: Canvas, b: Bitmap, x: Float, y: Float, w: Float, h: Float, rad: Float = 0f, cover: Boolean = false) {
         val dst = RectF(s(x), s(y), s(x + w), s(y + h))

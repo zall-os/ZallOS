@@ -39,7 +39,7 @@ class MainActivity : Activity() {
         Ui.init(this)
         app = App(this)
         Art.onLoaded = { runOnUiThread { app.redraw() } }
-        Pal.dark = app.store.dark; Pal.liso = app.store.bgStyle == "liso"
+        Tr.en = app.store.lang == "en"; Pal.dark = app.store.dark; Pal.liso = app.store.bgStyle == "liso"
         Sfx.enabled = app.store.sounds; Sfx.init()
         topView = TopView(this, app)
         bottomView = BottomView(this, app)
@@ -84,7 +84,7 @@ class MainActivity : Activity() {
         if (log.isFile) {
             val txt = log.readText(); log.delete()
             window.decorView.postDelayed({ runCatching {
-                AlertDialog.Builder(this).setTitle("O ZallOS fechou por um erro").setMessage("Tire uma foto desta tela e mande para corrigir:\n\n$txt")
+                TrDialog(this).setTitle("O ZallOS fechou por um erro").setMessage("Tire uma foto desta tela e mande para corrigir:\n\n$txt")
                     .setPositiveButton("OK", null).show() } }, 1500)
         }
     }
@@ -144,7 +144,7 @@ class MainActivity : Activity() {
 
     /** não achou jogos: pergunta onde estão */
     private fun askGamesFolder() {
-        AlertDialog.Builder(this).setTitle("Não achei seus jogos")
+        TrDialog(this).setTitle("Não achei seus jogos")
             .setMessage("Procurei na pasta Roms da memória e do cartão. Se o cartão acabou de ligar, tente de novo; ou escolha a pasta onde estão as pastas dos sistemas (gba, nds, psx…).")
             .setPositiveButton("Procurar de novo") { _, _ -> rescan() }
             .setNeutralButton("Escolher a pasta") { _, _ -> runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 7731) } }
@@ -300,7 +300,7 @@ class MainActivity : Activity() {
     private fun hasStorage() = Environment.isExternalStorageManager()
 
     private fun askStorage() {
-        AlertDialog.Builder(this)
+        TrDialog(this)
             .setTitle("ZallOS precisa ver seus jogos")
             .setMessage("Permita o acesso a todos os arquivos para o ZallOS achar as ROMs na pasta Roms e salvar os botões dos emuladores.")
             .setPositiveButton("Permitir") { _, _ ->
@@ -346,7 +346,7 @@ class MainActivity : Activity() {
         val user = EditText(this).apply { hint = userHint; setText(user0); setSingleLine() }
         val pass = EditText(this).apply { hint = passHint; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(pass0) }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0); addView(user); addView(pass) }
-        AlertDialog.Builder(this).setTitle(title).setMessage(msg).setView(box)
+        TrDialog(this).setTitle(title).setMessage(msg).setView(box)
             .setPositiveButton("Entrar") { _, _ -> save(user.text.toString().trim(), pass.text.toString().trim()) }
             .setNeutralButton(linkLabel) { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signup))) } }
             .setNegativeButton("Cancelar", null)
@@ -357,7 +357,7 @@ class MainActivity : Activity() {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val name = EditText(this).apply { hint = "seu nome"; setText(app.store.profileName); setSingleLine() }
         val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(name, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this).setTitle("Nome do perfil").setMessage("Aparece na abertura: \"Bem-vindo, …!\"").setView(box)
+        TrDialog(this).setTitle("Nome do perfil").setMessage("Aparece na abertura: \"Bem-vindo, …!\"").setView(box)
             .setPositiveButton("Salvar") { _, _ -> app.store.profileName = name.text.toString().trim().take(20); app.redraw() }
             .setNegativeButton("Cancelar", null).show()
     }
@@ -383,7 +383,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0); addView(pw, LinearLayout.LayoutParams(-1, -2)) }
         val msg = (if (error != null) "⚠ $error\n\n" else "") +
             "Para o RetroArch desbloquear as conquistas enquanto você joga, entre uma vez como ${app.store.raUser}. A senha não é guardada: o ZallOS só guarda o token de acesso que o RetroAchievements devolve."
-        AlertDialog.Builder(this).setTitle(if (error != null) "Senha não aceita" else "Conquistas dentro do jogo")
+        TrDialog(this).setTitle(if (error != null) "Senha não aceita" else "Conquistas dentro do jogo")
             .setMessage(msg).setView(box).setCancelable(false)
             .setPositiveButton("Entrar") { _, _ ->
                 val p = pw.text.toString()
@@ -407,7 +407,7 @@ class MainActivity : Activity() {
         group.check(100 + sites.indexOfFirst { it.id == last }.coerceAtLeast(0))
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
             addView(text, LinearLayout.LayoutParams(-1, -2)); addView(group) }
-        AlertDialog.Builder(this).setTitle("Buscar imagens por nome").setView(box)
+        TrDialog(this).setTitle("Buscar imagens por nome").setView(box)
             .setPositiveButton("Buscar") { _, _ ->
                 val t = text.text.toString().trim()
                 if (t.isNotEmpty()) go(t, sites[(group.checkedRadioButtonId - 100).coerceIn(0, sites.size - 1)])
@@ -442,7 +442,7 @@ class MainActivity : Activity() {
     private var askedPowerAt = 0L
     fun askClosePower() {
         if (System.currentTimeMillis() - askedPowerAt < 60_000) return; askedPowerAt = System.currentTimeMillis()
-        AlertDialog.Builder(this).setTitle("O emulador ficou aberto")
+        TrDialog(this).setTitle("O emulador ficou aberto")
             .setMessage("Para o botão Fechar encerrar o emulador de verdade, o Android precisa liberar o serviço \"ZallOS\" em Acessibilidade.\n\n" +
                 "1. Toque em Liberar e ligue o ZallOS.\n2. Se o botão estiver cinza (\"configuração restrita\"): Configurações › Apps › ZallOS › ⋮ (canto de cima) › Permitir configurações restritas, e tente de novo.")
             .setPositiveButton("Liberar") { _, _ -> openAccessibility() }
@@ -462,7 +462,7 @@ class MainActivity : Activity() {
 
     fun askCloseOpen(pkg: String, done: (Boolean) -> Unit) {
         val name = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-        android.app.AlertDialog.Builder(this)
+        TrDialog(this)
             .setTitle("$name ainda está aberto")
             .setMessage("Fechar o $name antes de abrir o outro jogo? O que não foi salvo nele se perde.")
             .setPositiveButton("Fechar e abrir") { _, _ -> done(true) }
@@ -479,7 +479,7 @@ class MainActivity : Activity() {
         }.getOrDefault(emptyList()) else emptyList()
         val files = listOf(f) + extra
         val mb = files.sumOf { it.length() } / 1_048_576.0
-        val d = android.app.AlertDialog.Builder(this)
+        val d = TrDialog(this)
             .setTitle("Excluir ${g.title}?")
             .setMessage("Apaga do cartão: ${files.joinToString(", ") { it.name }} (${"%.1f".format(mb)} MB).\nSaves e conquistas não são apagados.\n\nNão dá para desfazer.")
             .setPositiveButton("Cancelar", null)
@@ -497,9 +497,9 @@ class MainActivity : Activity() {
 
     fun askText(title: String, hint: String, initial: String, done: (String) -> Unit) {
         val pad = (16 * resources.displayMetrics.density).toInt()
-        val t = EditText(this).apply { this.hint = hint; setText(initial); setSingleLine(); selectAll() }
+        val t = EditText(this).apply { this.hint = Tr.t(hint); setText(initial); setSingleLine(); selectAll() }
         val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(t, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this).setTitle(title).setView(box)
+        TrDialog(this).setTitle(title).setView(box)
             .setPositiveButton("OK") { _, _ -> done(t.text.toString().trim()) }
             .setNegativeButton("Cancelar", null).show()
     }
@@ -508,7 +508,7 @@ class MainActivity : Activity() {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val key = EditText(this).apply { hint = "chave da API"; setText(app.store.sgdbKey); setSingleLine() }
         val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(key, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this).setTitle("SteamGridDB")
+        TrDialog(this).setTitle("SteamGridDB")
             .setMessage("Opcional e grátis: mais capas, logos e artes de fundo para os jogos que faltam. Toque em \"Pegar minha chave\", entre no site e copie a API Key.")
             .setView(box)
             .setPositiveButton("Salvar") { _, _ ->

@@ -63,7 +63,9 @@ class Closer : AccessibilityService() {
         return wins.mapNotNull { runCatching { it.root }.getOrNull() }.firstOrNull { it.packageName?.toString() == "com.android.settings" }
     }
 
-    private val h by lazy { android.os.Handler(mainLooper) }
+    // a conferida roda numa linha própria: perguntar as janelas de um app que está fechando pode demorar
+    // segundos, e na linha da tela isso travava o ZallOS (erro "não está respondendo")
+    private val h by lazy { android.os.Handler(android.os.HandlerThread("zallos-watch").apply { start() }.looper) }
     private var checking = false
     private fun checkSoon() {
         if (checking) return; checking = true
@@ -72,7 +74,7 @@ class Closer : AccessibilityService() {
             val p = watchPkg ?: return@postDelayed
             if (hasWindow(p) != false) return@postDelayed
             // confirma de novo um instante depois (troca de tela do próprio emulador some por um momento)
-            h.postDelayed({ val q = watchPkg; if (q == p && hasWindow(p) == false) { watchPkg = null; onGone?.invoke() } }, 350)
+            h.postDelayed({ val q = watchPkg; if (q == p && hasWindow(p) == false) { watchPkg = null; runCatching { onGone?.invoke() } } }, 350)
         }, 250)
     }
 

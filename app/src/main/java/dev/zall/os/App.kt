@@ -184,6 +184,8 @@ class App(val act: MainActivity) {
         }
         "Visual" -> listOf(
             Opt("Tema", if (store.dark) "‹ Escuro ›" else "‹ Claro ›", true) { store.dark = !store.dark; Pal.dark = store.dark },
+            Opt("Idioma", if (store.lang == "en") "‹ English ›" else "‹ Português ›", true) {
+                store.lang = if (store.lang == "en") "pt" else "en"; Tr.en = store.lang == "en"; redraw() },
             Opt("Fundo", if (store.bgStyle == "liso") "‹ Liso (minimalista) ›" else "‹ Quadriculado ›", true) {
                 store.bgStyle = if (store.bgStyle == "liso") "grid" else "liso"; Pal.liso = store.bgStyle == "liso" },
             Opt("Estilo da lista de jogos", if (store.listStyle == "carousel") "‹ Carrossel de capas ›" else "‹ Lista ›", true) { store.listStyle = if (store.listStyle == "carousel") "list" else "carousel" },
