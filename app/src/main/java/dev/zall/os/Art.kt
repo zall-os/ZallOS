@@ -36,6 +36,7 @@ object Art {
     /** até quando segurar o pré-carregamento (a seleção andou há pouco) */
     @Volatile var quietUntil = 0L
     private var warming = false
+    private val pendingWarm: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
     private val pending: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** imagem que acabou de ser carregada e já saiu da memória: espera um pouco antes de carregar de novo (evita o pisca-pisca sem fim) */
@@ -45,11 +46,12 @@ object Art {
         if (key in missing) return null
         loadedAt[key]?.let { if (System.currentTimeMillis() - it < 3000) return null }
         if (warming) {
-            if (pending.add(key)) warmer.execute {
+            if (key !in pending && pendingWarm.add(key)) warmer.execute {
                 while (System.currentTimeMillis() < quietUntil) runCatching { Thread.sleep(120) }
-                val b = if (cache.get(key) == null) runCatching(load).getOrNull() else null
-                if (b != null) cache.put(key, b)
-                pending.remove(key)
+                // se a tela já pediu esta imagem (fila normal), não carrega de novo
+                val b = if (cache.get(key) == null && key !in pending) runCatching(load).getOrNull() else null
+                if (b != null && cache.get(key) == null) { cache.put(key, b); loadedAt[key] = System.currentTimeMillis() }
+                pendingWarm.remove(key)
             }
             return null
         }
