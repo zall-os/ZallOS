@@ -44,6 +44,23 @@ object Art {
 
     fun clear() { cache.evictAll(); missing.clear() }
 
+    /** tamanho da tela de cima (o fundo do jogo é preparado já nesse tamanho) */
+    @Volatile var topW = 0; @Volatile var topH = 0; @Volatile var unit = 1f
+
+    /**
+     * Deixa prontas, em segundo plano, as imagens dos primeiros jogos de uma pasta (capa, nome em imagem e fundo),
+     * para a pasta abrir já com tudo. Só pede o que ainda não está na memória; a fila atende o item atual primeiro.
+     */
+    fun warm(games: List<Game>) {
+        val cover = (250 * unit).toInt()
+        games.take(3).forEachIndexed { i, g ->
+            if (g.pkg != null) return@forEachIndexed
+            media(g, Scraper.Kind.COVER, cover)
+            if (i < 2) media(g, Scraper.Kind.LOGO, 720)
+            if (i == 0 && topW > 0) backdrop(g, topW, topH)
+        }
+    }
+
     fun system(ctx: Context, id: String): Bitmap? = get("sys:$id") {
         runCatching { ctx.assets.open("systems/$id.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
             ?: when (id) { "lib" -> trophy(); "free" -> gift(); else -> null }

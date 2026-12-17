@@ -43,6 +43,8 @@ object Launcher {
             val i = ctx.packageManager.getLaunchIntentForPackage(g.pkg) ?: return "Não achei o app ${g.title}"
             start(ctx, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), displayId); store.markLaunch(g.key); return null
         }
+        // jogo Android da pasta android/ ainda não instalado: instala o .apk (o Android pede confirmação)
+        if (g.sys == "and" && g.path.endsWith(".apk", true)) { Installer.installFile(ctx, java.io.File(g.path), g.title); return "Instalando ${g.title}… depois é só abrir de novo" }
         val sys = Catalog.sys(g.sys) ?: return "Sistema desconhecido"
         val e = emuFor(store, sys) ?: return "Nenhum emulador configurado para ${sys.name}"
         val pkg = resolvePackage(ctx, e, store) ?: return "Instale o ${e.name} em Opções › Instalar emuladores"

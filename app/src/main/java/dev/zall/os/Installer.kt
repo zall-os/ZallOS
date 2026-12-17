@@ -109,6 +109,9 @@ object Installer {
             .firstOrNull { rx.containsMatchIn(it.getString("name")) }?.getString("browser_download_url")?.let { it to tag }
     }
 
+    /** instala um .apk que já está no cartão (jogos Android da pasta android/) */
+    fun installFile(ctx: Context, apk: File, name: String) { Thread { runCatching { commit(ctx, apk, name) } }.start() }
+
     private fun commit(ctx: Context, apk: File, name: String) {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
