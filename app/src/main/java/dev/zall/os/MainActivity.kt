@@ -268,6 +268,29 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
 
+    /**
+     * O Android passou a vez para o ZallOS (o emulador da tela de cima fechou, por exemplo).
+     * Durante o jogo a janela fica sem foco para os botões irem ao emulador; se o emulador saiu e ela
+     * continuasse assim, o Android acusava "não está respondendo" em 5 s. Confere logo (fora da linha da tela)
+     * e, se o emulador não está mais aberto, volta ao ZallOS na hora.
+     */
+    override fun onTopResumedActivityChanged(isTop: Boolean) {
+        super.onTopResumedActivityChanged(isTop)
+        if (!isTop || app.mode != App.Mode.PLAY || System.currentTimeMillis() - app.playAt < 3000) return
+        val pkg = app.playing?.pkg ?: app.openPkg
+        Thread {
+            // até 3 conferidas (o emulador pode levar um instante para sumir de vez), tudo antes dos 5 s do Android
+            repeat(3) { n ->
+                val q = java.util.concurrent.Executors.newSingleThreadExecutor()
+                val open = runCatching { q.submit<Boolean?> { if (pkg == null) null else Closer.instance?.hasWindow(pkg) }.get(1000, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()
+                q.shutdownNow()
+                if (app.mode != App.Mode.PLAY) return@Thread
+                if (open != true) { runOnUiThread { if (app.mode == App.Mode.PLAY) { app.endPlay(quit = false); app.openPkg = null } }; return@Thread }
+                if (n < 2) runCatching { Thread.sleep(700) }
+            }
+        }.start()
+    }
+
     override fun onResume() {
         super.onResume()
         if (app.mode == App.Mode.PLAY) return   // o jogo segue na tela de cima
