@@ -382,7 +382,7 @@ class App(val act: MainActivity) {
     fun moving() = System.currentTimeMillis() - lastMoveAt < 450
 
     fun move(dx: Int, dy: Int) {
-        lastMoveAt = System.currentTimeMillis()
+        lastMoveAt = System.currentTimeMillis(); Art.quietUntil = lastMoveAt + 700
         when (mode) {
             Mode.HOME -> { val n = tiles().size; val i = si + dx + dy * (if (store.homeStyle == "carousel") 1 else 6); if (i in 0 until n) si = i }
             Mode.LIST -> { val n = tile()?.let { list(it.id).size } ?: 0; if (n > 0) gi = (gi + dy + dx * 5).coerceIn(0, n - 1) }

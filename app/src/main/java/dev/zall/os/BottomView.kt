@@ -175,10 +175,10 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         c.restore()
         // parado num sistema: já prepara as imagens dos primeiros jogos dele (e dos sistemas vizinhos) em segundo plano
         if (!app.moving() && carPos == si) {
-            if (warmAt == 0L) { warmAt = System.currentTimeMillis(); postInvalidateDelayed(300) }
-            else if (System.currentTimeMillis() - warmAt >= 300 && warmedSi != app.si) {
+            if (warmAt == 0L) { warmAt = System.currentTimeMillis(); postInvalidateDelayed(650) }
+            else if (System.currentTimeMillis() - warmAt >= 600 && warmedSi != app.si) {
                 warmedSi = app.si
-                for (d in intArrayOf(1, -1, 0)) tiles.getOrNull(app.si + d)?.let { tt -> if (Catalog.sys(tt.id) != null) Art.warm(app.list(tt.id)) }
+                for (d in intArrayOf(0)) tiles.getOrNull(app.si + d)?.let { tt -> if (Catalog.sys(tt.id) != null) Art.warm(app.list(tt.id)) }
             }
         } else { warmAt = 0L; warmedSi = -1 }
         // lado direito: o sistema escolhido, igual ao painel do jogo

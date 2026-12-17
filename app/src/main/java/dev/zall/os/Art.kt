@@ -24,7 +24,18 @@ object Art {
      */
     private val worker = java.util.concurrent.ThreadPoolExecutor(3, 3, 30, java.util.concurrent.TimeUnit.SECONDS,
         object : java.util.concurrent.LinkedBlockingDeque<Runnable>() { override fun offer(e: Runnable) = offerFirst(e) }
-    ) { r -> Thread(r, "art").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
+    ) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "art").apply { isDaemon = true } }
+
+    /**
+     * Pré-carregamento (imagens que ainda não aparecem): 1 ajudante só, prioridade mínima, que espera
+     * enquanto você navega e não manda redesenhar as telas. Assim não disputa o processador com o carrossel.
+     */
+    private val warmer = java.util.concurrent.ThreadPoolExecutor(1, 1, 30, java.util.concurrent.TimeUnit.SECONDS,
+        object : java.util.concurrent.LinkedBlockingDeque<Runnable>() { override fun offer(e: Runnable) = offerFirst(e) }
+    ) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST); r.run() }, "art-warm").apply { isDaemon = true } }
+    /** até quando segurar o pré-carregamento (a seleção andou há pouco) */
+    @Volatile var quietUntil = 0L
+    private var warming = false
     private val pending: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** imagem que acabou de ser carregada e já saiu da memória: espera um pouco antes de carregar de novo (evita o pisca-pisca sem fim) */
@@ -33,6 +44,15 @@ object Art {
         cache.get(key)?.let { return it }
         if (key in missing) return null
         loadedAt[key]?.let { if (System.currentTimeMillis() - it < 3000) return null }
+        if (warming) {
+            if (pending.add(key)) warmer.execute {
+                while (System.currentTimeMillis() < quietUntil) runCatching { Thread.sleep(120) }
+                val b = if (cache.get(key) == null) runCatching(load).getOrNull() else null
+                if (b != null) cache.put(key, b)
+                pending.remove(key)
+            }
+            return null
+        }
         if (pending.add(key)) worker.execute {
             val b = runCatching(load).getOrNull()
             if (b == null) missing += key else { cache.put(key, b); loadedAt[key] = System.currentTimeMillis() }
@@ -53,12 +73,13 @@ object Art {
      */
     fun warm(games: List<Game>) {
         val cover = (250 * unit).toInt()
-        games.take(3).forEachIndexed { i, g ->
+        warming = true
+        try { games.take(3).forEachIndexed { i, g ->
             if (g.pkg != null) return@forEachIndexed
             media(g, Scraper.Kind.COVER, cover)
             if (i < 2) media(g, Scraper.Kind.LOGO, 720)
             if (i == 0 && topW > 0) backdrop(g, topW, topH)
-        }
+        } } finally { warming = false }
     }
 
     fun system(ctx: Context, id: String): Bitmap? = get("sys:$id") {
