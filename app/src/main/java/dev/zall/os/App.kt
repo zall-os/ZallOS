@@ -49,7 +49,7 @@ class App(val act: MainActivity) {
         return tilesRaw().also { memoGames = games; tilesMemo = System.currentTimeMillis() to it } }
     private fun tilesRaw(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, store.sysColor(it.id, it.color)) } +
         listOf(Tile("rec", "Recentes", "⟲", 0xFF20A4B8.toInt()), Tile("fav", "Favoritos", "★", 0xFFFFB800.toInt()),
-            Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("free", "Jogos grátis", "🎁", 0xFFFA5C5C.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
+            Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
     fun tile() = tiles().getOrNull(si)
     fun list(id: String): List<Game> { listMemo[id]?.let { if (memoOk(it.first)) return it.second }
         return listRaw(id).also { memoGames = games; listMemo[id] = System.currentTimeMillis() to it } }
@@ -308,7 +308,6 @@ class App(val act: MainActivity) {
     private fun versionAction() {
         val g = libGame() ?: return; val s = libSysNow() ?: return
         val acts = libActions()
-        if (vi < acts.size) { freeAction(vi, g, s); return }
         val v = libVersions().getOrNull(vi - acts.size) ?: return
         val mine = owned(s.id)
         if (v.md5 in mine) { say("Você já tem esta versão: ${java.io.File(mine[v.md5]!!.path).name}"); return }
@@ -325,47 +324,6 @@ class App(val act: MainActivity) {
                 redraw()
             }
         }.start()
-    }
-
-    /** jogo grátis: abre a página do autor (busca no itch.io), a página do RetroAchievements, ou importa o que já baixou */
-    private fun freeAction(i: Int, g: Library.RaGame, s: Sys) {
-        when (i) {
-            0 -> {
-                if (!act.online()) { say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
-                libLoading = "Procurando ${g.title}…"; redraw()
-                Thread {
-                    val r = runCatching { Itch.install(s, g, store.roots(act)) { p -> act.runOnUiThread { libLoading = p; busy = p; redraw() } } }
-                    act.runOnUiThread {
-                        libLoading = null; busy = null
-                        val res = r.getOrNull()
-                        when {
-                            res == null -> { Sfx.play(Sfx.S.ERROR); say(if (r.isFailure) "Falha ao baixar: ${r.exceptionOrNull()?.message}" else "Não achei para baixar direto · use \"Abrir a página do jogo\" e depois \"Já baixei\"") }
-                            res.accepted -> { Sfx.play(Sfx.S.DONE); say("Pronto ✓ ${res.file.name} está em ${s.short}, com conquistas") }
-                            else -> { Sfx.play(Sfx.S.DONE); say("Baixado ✓ ${res.file.name}, mas não é a versão aceita: as conquistas podem não funcionar") }
-                        }
-                        if (res != null) { act.rescan(); ownedBySys.remove(s.id); loadLib() }
-                        redraw()
-                    }
-                }.start()
-            }
-            // página do jogo: o GameBrew (wiki de homebrew) quando tiver, senão a busca do itch.io
-            1 -> Thread { val t = g.title.substringBefore(" (")
-                val url = Itch.gamebrewPage(t) ?: "https://itch.io/search?q=" + java.net.URLEncoder.encode(t, "UTF-8")
-                act.runOnUiThread { act.openUrl(url); if (url.contains("gamebrew")) say("Baixe no navegador; depois use \"Já baixei\"") } }.start()
-            2 -> act.openUrl("https://retroachievements.org/game/${g.id}")
-            else -> {
-                libLoading = "Procurando ${g.title} na pasta Download…"; redraw()
-                Thread {
-                    val f = runCatching { Library.importDownloaded(s, g, store.roots(act)) }.getOrNull()
-                    act.runOnUiThread {
-                        libLoading = null
-                        if (f != null) { Sfx.play(Sfx.S.DONE); say("Pronto ✓ ${f.name} está na sua lista"); act.rescan(); ownedBySys.remove(s.id); loadLib() }
-                        else say("Não achei este jogo em Download (precisa ser a versão aceita, veja a lista)")
-                        redraw()
-                    }
-                }.start()
-            }
-        }
     }
 
     fun tapLib(i: Int) { if (i == li) confirm() else li = i; redraw() }
@@ -450,7 +408,7 @@ class App(val act: MainActivity) {
 
     fun confirm() {
         when (mode) {
-            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else if (t.id == "lib") openLibrary(free = false) else if (t.id == "free") openLibrary(free = true) else { mode = Mode.LIST; gi = 0 } }
+            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else if (t.id == "lib") openLibrary(free = false) else { mode = Mode.LIST; gi = 0 } }
             Mode.LIB -> libGame()?.let { mode = Mode.LIBGAME; vi = 0; loadVersions(it) }
             Mode.LIBGAME -> versionAction()
             Mode.LIST -> {
