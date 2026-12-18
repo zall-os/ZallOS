@@ -140,6 +140,24 @@ class Ui {
 
     fun width(str: String, size: Float, weight: Int = 800): Float { text.textSize = s(size); text.typeface = font(weight); return text.measureText(Tr.t(str)) / u }
 
+    /** "1 jogo" / "5 jogos" */
+    fun games(n: Int) = if (n == 1) "1 jogo" else "$n jogos"
+
+    /** "há 5 min", "há 2 h", "ontem", "há 3 dias" (no idioma do ZallOS, não no do aparelho) */
+    fun ago(t: Long): String {
+        val m = ((System.currentTimeMillis() - t) / 60_000).coerceAtLeast(0)
+        if (Tr.en) return when {
+            m < 1 -> "just now"; m < 60 -> "$m min ago"; m < 24 * 60 -> "${m / 60} h ago"; m < 48 * 60 -> "yesterday"; else -> "${m / (24 * 60)} days ago"
+        }
+        return when {
+            m < 1 -> "agora há pouco"
+            m < 60 -> "há $m min"
+            m < 24 * 60 -> "há ${m / 60} h"
+            m < 48 * 60 -> "ontem"
+            else -> "há ${m / (24 * 60)} dias"
+        }
+    }
+
     fun bitmap(c: Canvas, b: Bitmap, x: Float, y: Float, w: Float, h: Float, rad: Float = 0f, cover: Boolean = false) {
         val dst = RectF(s(x), s(y), s(x + w), s(y + h))
         val src = if (cover) {

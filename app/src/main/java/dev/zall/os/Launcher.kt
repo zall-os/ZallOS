@@ -99,7 +99,10 @@ object Launcher {
     private fun start(ctx: Context, i: Intent, displayId: Int?) {
         if (displayId == null) { ctx.startActivity(i); return }
         i.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-        ctx.startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
+        val opts = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        // tela de espera por baixo do emulador: quando ele fecha, o ZallOS fica sabendo na hora
+        runCatching { ctx.startActivity(Intent(ctx, TopHolder::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), opts) }
+        try { ctx.startActivity(i, opts) } catch (t: Throwable) { TopHolder.close(); throw t }
     }
 
     /** title id de um .3ds/.cci (cabeçalho NCSD), como o Pocket Native nomeia a pasta do jogo montado */

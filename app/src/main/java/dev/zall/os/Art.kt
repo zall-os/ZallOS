@@ -66,6 +66,16 @@ object Art {
 
     fun clear() { cache.evictAll(); missing.clear() }
 
+    /**
+     * [src] reduzida com qualidade para w×h, feita em segundo plano (na tela principal custava 10–30 ms
+     * a cada troca de jogo e dava tranco no carrossel). Até ficar pronta devolve null.
+     */
+    fun fitted(src: Bitmap, w: Int, h: Int): Bitmap? = later("FIT:${System.identityHashCode(src)}:${w}x$h") {
+        var cur = src
+        while (cur.width / 2 >= w && cur.height / 2 >= h) cur = Bitmap.createScaledBitmap(cur, cur.width / 2, cur.height / 2, true)
+        Bitmap.createScaledBitmap(cur, w, h, true)
+    }
+
     /** tamanho da tela de cima (o fundo do jogo é preparado já nesse tamanho) */
     @Volatile var topW = 0; @Volatile var topH = 0; @Volatile var unit = 1f
 

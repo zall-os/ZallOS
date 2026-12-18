@@ -39,6 +39,7 @@ class MainActivity : Activity() {
         Ui.init(this)
         app = App(this)
         Art.onLoaded = { runOnUiThread { app.redraw() } }
+        TopHolder.onBack = { runOnUiThread { if (app.mode == App.Mode.PLAY) { app.endPlay(quit = false); app.openPkg = null } else if (app.mode == App.Mode.LAUNCH) TopHolder.close() } }
         Tr.en = app.store.lang == "en"; Pal.dark = app.store.dark; Pal.liso = app.store.bgStyle == "liso"
         Sfx.enabled = app.store.sounds; Sfx.init()
         topView = TopView(this, app)
@@ -165,7 +166,7 @@ class MainActivity : Activity() {
     }
 
     fun leavePlay() {
-        Closer.watchPkg = null; Closer.onGone = null
+        Closer.watchPkg = null; Closer.onGone = null; TopHolder.close()
         watcher?.interrupt(); watcher = null
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         restoreTop()

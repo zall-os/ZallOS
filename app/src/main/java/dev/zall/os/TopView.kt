@@ -51,6 +51,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.PLAY, App.Mode.LAUNCH, App.Mode.BOOT -> {}
             App.Mode.LIST, App.Mode.MEDIA, App.Mode.ACH -> app.game()?.let { game(c, it) } ?: banner(c)
             App.Mode.LIB, App.Mode.LIBGAME -> libTop(c)
+            App.Mode.STORE -> Ports.list.getOrNull(app.pi).let { p -> bannerOf(c, p?.name ?: "Loja de ports", p?.let { it.genre + " · do F-Droid, grátis e livre" } ?: "", p?.color ?: 0xFF20A4B8.toInt(), "store") }
             App.Mode.EMUS -> bannerOf(c, "Emuladores", "Baixados do GitHub e dos sites oficiais", 0xFF6B7585.toInt(), "opt")
             App.Mode.CFG -> if (app.cfgFrom == App.Mode.LIST) app.game()?.let { game(c, it) } ?: banner(c) else banner(c)
             App.Mode.OPTIONS -> bannerOf(c, "Opções", "Conta · Conexão · Capas · Emuladores · Visual · Sistema", 0xFF6B7585.toInt(), "opt")
@@ -62,7 +63,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
 
     private fun banner(c: Canvas) {
         val t = app.tile() ?: return
-        val count = if (t.id == "opt") "" else if (t.id == "lib") "Todos os jogos com conquistas · Tenho · PT‑BR" else if (t.id == "free") "Homebrew com conquistas, de graça dos autores" else "${app.list(t.id).size} jogos" +
+        val count = if (t.id == "opt") "" else if (t.id == "lib") "Todos os jogos com conquistas · Tenho · PT‑BR" else if (t.id == "free") "Homebrew com conquistas, de graça dos autores" else ui.games(app.list(t.id).size) +
             (Catalog.sys(t.id)?.let { s -> Launcher.emuFor(app.store, s)?.let { " · ${it.name}" } } ?: "")
         bannerOf(c, t.name, count, t.color, t.id, Catalog.sys(t.id) != null)
         // recentes
@@ -141,9 +142,10 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             val dy = (Math.sin(t) * 3).toFloat()
             val k = minOf(ui.s(w) / logo.width, ui.s(148f) / logo.height)
             val tw = maxOf(1, (logo.width * k).toInt()); val th = maxOf(1, (logo.height * k).toInt())
-            val fitted = logoFit?.takeIf { logoSrc === logo && it.width == tw && it.height == th }
-                ?: smoothScale(logo, tw, th).also { logoFit = it; logoSrc = logo }
-            c.drawBitmap(fitted, ui.s(x) + (ui.s(w) - tw) / 2, ui.s(18f + dy) + (ui.s(148f) - th) / 2, logoPaint)
+            val lx = ui.s(x) + (ui.s(w) - tw) / 2; val ly = ui.s(18f + dy) + (ui.s(148f) - th) / 2
+            val fitted = Art.fitted(logo, tw, th)
+            if (fitted != null) c.drawBitmap(fitted, lx, ly, logoPaint)
+            else c.drawBitmap(logo, null, android.graphics.RectF(lx, ly, lx + tw, ly + th), logoPaint)   // enquanto a reduzida fica pronta
             postInvalidateDelayed(if (app.moving()) 500 else 66)   // logo balançando a ~15 quadros/s; parada enquanto você navega
         } else {
             // sem logo: o nome o maior possível ocupando o espaço ao lado da capa (até 2 linhas)

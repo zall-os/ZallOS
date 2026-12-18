@@ -61,6 +61,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.BOOT -> {}
             App.Mode.MEDIA -> media(c)
             App.Mode.EMUS -> emus(c)
+            App.Mode.STORE -> store(c)
         }
         statusBar(c)
         hints(c)
@@ -131,6 +132,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.MEDIA -> listOf("A" to "Usar", "X" to "Buscar nome", "L/R" to "Aba", "B" to "Voltar")
             App.Mode.SETUP -> listOf("A" to "Selecionar", "B" to "Voltar")
             App.Mode.EMUS -> listOf("A" to "Instalar", "START" to "Instalar os que faltam", "B" to "Voltar")
+            App.Mode.STORE -> listOf("A" to (if (Ports.list.getOrNull(app.pi)?.let { Ports.installed(context, it.pkg) } == true) "Jogar" else "Baixar"), "B" to "Voltar")
         }
         var x = 14f
         for ((k, label) in list) {
@@ -193,7 +195,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         var y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
         for (l in ls) { ui.txt(c, l, x, y, size, Pal.text, maxW = w, weight = 900); y += size * 1.15f }
         val sys = Catalog.sys(t.id)
-        val chip = when (t.id) { "opt" -> "Ajustes"; "lib" -> "Conquistas"; "free" -> "Homebrew grátis"; else -> "${app.list(t.id).size} jogos" }
+        val chip = when (t.id) { "opt" -> "Ajustes"; "lib" -> "Conquistas"; "free" -> "Homebrew grátis"; else -> ui.games(app.list(t.id).size) }
         val cw = ui.width(chip, 12f) + 22f
         ui.round(c, x, y, cw, 26f, 13f, t.color); ui.txt(c, chip, x + 11f, y + 17f, 12f, Color.WHITE)
         y += 50f
@@ -430,9 +432,10 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             val lw = logo.width * k; val lh = logo.height * k
             y = cy - (lh + 90f) / 2
             val pw = ui.s(lw).toInt().coerceAtLeast(1); val ph = ui.s(lh).toInt().coerceAtLeast(1)
-            val fitted = logoFit?.takeIf { logoSrc === logo && it.width == pw && it.height == ph }
-                ?: smoothScale(logo, pw, ph).also { logoFit = it; logoSrc = logo }
-            c.drawBitmap(fitted, ui.s(x + (w - lw) / 2), ui.s(y), logoPaint)
+            val fitted = Art.fitted(logo, pw, ph)
+            val lx = ui.s(x + (w - lw) / 2); val ly = ui.s(y)
+            if (fitted != null) c.drawBitmap(fitted, lx, ly, logoPaint)
+            else c.drawBitmap(logo, null, android.graphics.RectF(lx, ly, lx + pw, ly + ph), logoPaint)
             y += lh + 22f
         } else {
             y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
@@ -445,7 +448,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         if (app.store.isFav(g.key)) ui.txt(c, "★", x + cw + 10f, y + 20f, 20f, 0xFFFFB800.toInt())
         y += 50f
         val last = app.store.lastPlayed(g.key)
-        ui.txt(c, if (last <= 0) "Nunca jogado" else "Jogado " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase(), x, y, 14f, Pal.muted, maxW = w)
+        ui.txt(c, if (last <= 0) "Nunca jogado" else "Jogado " + ui.ago(last), x, y, 14f, Pal.muted, maxW = w)
         hit(x, top, w, bot - top) { app.tapGame(app.gi) }
     }
 
@@ -563,6 +566,18 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         }, tap = app::tapEmu)
     }
 
+    private fun store(c: Canvas) {
+        header(c, "Loja de ports", "F-Droid · jogos livres", 0xFF20A4B8.toInt(), null)
+        rows(c, Ports.list, app.pi, rowH = 62f, draw = { p, x, y, _ ->
+            ui.round(c, x + 12f, y + 11f, 40f, 40f, 12f, p.color)
+            ui.txt(c, p.name.take(1), x + 32f, y + 39f, 20f, android.graphics.Color.WHITE, align = Paint.Align.CENTER, weight = 900)
+            ui.txt(c, p.name, x + 64f, y + 27f, 15f, Pal.text, maxW = 380f)
+            ui.txt(c, p.genre + " · " + p.desc, x + 64f, y + 47f, 11f, Pal.muted, maxW = 420f, bold = false)
+            val ok = Ports.installed(context, p.pkg)
+            ui.txt(c, if (ok) "Jogar ›" else "Baixar ›", x + 592f, y + 38f, 13f, if (ok) 0xFF21A35E.toInt() else Pal.accent, align = Paint.Align.RIGHT)
+        }, tap = app::tapPort)
+    }
+
     /** durante o jogo na tela de cima: tempo, salvar/carregar estado (RetroArch) e conquistas */
     private fun play(c: Canvas) {
         val g = app.playing ?: return
@@ -629,7 +644,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             if (b != null) ui.bitmap(c, b, x + 4f, y + 4f, cw - 8f, ih, 10f, cover = true)
             else { ui.round(c, x + 4f, y + 4f, cw - 8f, ih, 10f, Pal.track)
                 ui.txt(c, if (s.state != null) "sem foto" else "vazio", x + cw / 2, y + 4f + ih / 2 + 5f, 12f, Pal.muted, align = Paint.Align.CENTER) }
-            val label = "Slot ${s.n}" + if (s.time > 0) " · " + android.text.format.DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), 60_000L).toString().lowercase() else ""
+            val label = "Slot ${s.n}" + if (s.time > 0) " · " + ui.ago(s.time) else ""
             ui.txt(c, label, x + 8f, y + ch - 9f, 11f, Pal.text, maxW = cw - 14f, weight = 800)
             if (sel) ui.border(c, x, y, cw, ch, 14f, Pal.accent, 3f)
             hit(x, y, cw, ch) { app.pickSlot(s.n) }

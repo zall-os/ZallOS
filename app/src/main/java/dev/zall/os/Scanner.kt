@@ -112,7 +112,7 @@ object Scanner {
         val out = LinkedHashMap<String, Game>()
         for (a in pm.getInstalledApplications(0)) {
             val game = a.category == ApplicationInfo.CATEGORY_GAME || (a.flags and ApplicationInfo.FLAG_IS_GAME) != 0
-            if (game && a.packageName !in emuPkgs && pm.getLaunchIntentForPackage(a.packageName) != null)
+            if ((game || Ports.list.any { it.pkg == a.packageName }) && a.packageName !in emuPkgs && pm.getLaunchIntentForPackage(a.packageName) != null)
                 out[a.packageName] = Game(pm.getApplicationLabel(a).toString(), "", "and", a.packageName)
         }
         for (root in roots) for (folder in listOf("android", "Android Games", "apk", "APK", "apps")) {

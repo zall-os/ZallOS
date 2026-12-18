@@ -7,7 +7,7 @@ import android.view.View
 class App(val act: MainActivity) {
     val store = Store(act)
 
-    enum class Mode { BOOT, SETUP, HOME, LIST, OPTIONS, MEDIA, EMUS, LAUNCH, PLAY, ACH, CFG, LIB, LIBGAME }
+    enum class Mode { BOOT, SETUP, HOME, LIST, OPTIONS, MEDIA, EMUS, LAUNCH, PLAY, ACH, CFG, LIB, LIBGAME, STORE }
     data class Tile(val id: String, val name: String, val short: String, val color: Int)
     data class Opt(val label: String, val value: String = "", val cycle: Boolean = false, val run: (Int) -> Unit)
 
@@ -49,7 +49,7 @@ class App(val act: MainActivity) {
         return tilesRaw().also { memoGames = games; tilesMemo = System.currentTimeMillis() to it } }
     private fun tilesRaw(): List<Tile> = Catalog.systems.filter { games[it.id]?.isNotEmpty() == true }.map { Tile(it.id, it.name, it.short, store.sysColor(it.id, it.color)) } +
         listOf(Tile("rec", "Recentes", "⟲", 0xFF20A4B8.toInt()), Tile("fav", "Favoritos", "★", 0xFFFFB800.toInt()),
-            Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
+            Tile("lib", "Biblioteca", "🏆", 0xFFF2843A.toInt()), Tile("store", "Loja de ports", "🛒", 0xFF20A4B8.toInt()), Tile("opt", "Opções", "⚙", 0xFF6B7585.toInt()))
     fun tile() = tiles().getOrNull(si)
     fun list(id: String): List<Game> { listMemo[id]?.let { if (memoOk(it.first)) return it.second }
         return listRaw(id).also { memoGames = games; listMemo[id] = System.currentTimeMillis() to it } }
@@ -401,6 +401,7 @@ class App(val act: MainActivity) {
             Mode.LIBGAME -> { val n = libRows().size; if (n > 0) vi = (vi + dy).coerceIn(0, n - 1) }
             Mode.ACH -> if (dy != 0 || dx != 0) achPage = maxOf(0, achPage + dy + dx)
             Mode.EMUS -> ei = (ei + dy).coerceIn(0, maxOf(0, emuRows().size - 1))
+            Mode.STORE -> pi = (pi + dy).coerceIn(0, Ports.list.size - 1)
             Mode.MEDIA -> { if (dx != 0) { mediaTab = (mediaTab + dx + 3) % 3; mi = 0; found = null } else mi = (mi + dy).coerceIn(0, maxOf(0, mediaList().size - 1)) }
             else -> {}
         }
@@ -408,7 +409,7 @@ class App(val act: MainActivity) {
 
     fun confirm() {
         when (mode) {
-            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else if (t.id == "lib") openLibrary(free = false) else { mode = Mode.LIST; gi = 0 } }
+            Mode.HOME -> { val t = tile() ?: return; if (t.id == "opt") { mode = Mode.OPTIONS; oi = 0 } else if (t.id == "lib") openLibrary(free = false) else if (t.id == "store") { mode = Mode.STORE; pi = 0 } else { mode = Mode.LIST; gi = 0 } }
             Mode.LIB -> libGame()?.let { mode = Mode.LIBGAME; vi = 0; loadVersions(it) }
             Mode.LIBGAME -> versionAction()
             Mode.LIST -> {
@@ -422,6 +423,7 @@ class App(val act: MainActivity) {
                 startLaunch(g, e)
             }
             Mode.EMUS -> emuRows().getOrNull(ei)?.let { installEmus(listOf(it.emu)) }
+            Mode.STORE -> Ports.list.getOrNull(pi)?.let { storeAction(it) }
             Mode.SETUP -> setupItems().getOrNull(oi)?.run?.invoke(1)
             Mode.OPTIONS -> options().getOrNull(oi)?.run?.invoke(1)
             Mode.CFG -> cfgItems().getOrNull(ci)?.run?.invoke(1)
@@ -434,7 +436,7 @@ class App(val act: MainActivity) {
         if (mode == Mode.SETUP) { if (step > 0) { step--; oi = 0 }; return }
         if (mode == Mode.MEDIA && found != null) { found = null; mi = 0; return }
         if (mode == Mode.LIB && libQuery.isNotEmpty()) { libQuery = ""; li = 0; return }
-        mode = when (mode) { Mode.LIBGAME -> Mode.LIB; Mode.LIB -> Mode.HOME; Mode.CFG -> cfgFrom; Mode.ACH -> Mode.LIST; Mode.EMUS -> if (store.setupDone) Mode.OPTIONS else Mode.SETUP; Mode.MEDIA -> Mode.LIST; Mode.LIST, Mode.OPTIONS -> Mode.HOME; else -> mode }
+        mode = when (mode) { Mode.LIBGAME -> Mode.LIB; Mode.LIB -> Mode.HOME; Mode.CFG -> cfgFrom; Mode.ACH -> Mode.LIST; Mode.EMUS -> if (store.setupDone) Mode.OPTIONS else Mode.SETUP; Mode.MEDIA -> Mode.LIST; Mode.LIST, Mode.OPTIONS, Mode.STORE -> Mode.HOME; else -> mode }
     }
 
     /** X na lista de jogos (ou tocar em "Conquistas"): todas as conquistas do jogo na tela de baixo */
@@ -672,6 +674,23 @@ class App(val act: MainActivity) {
     }
 
     /** baixa e instala um ou mais emuladores, um de cada vez */
+    // ---------- loja de ports ----------
+    var pi = 0
+    fun tapPort(i: Int) { if (mode != Mode.STORE) return; if (i == pi) confirm() else pi = i; redraw() }
+    /** instalado: abre como jogo Android; senão baixa do F-Droid e instala */
+    private fun storeAction(p: Ports.Port) {
+        if (Ports.installed(act, p.pkg)) { startLaunch(Game(p.name, "", "and", p.pkg), null); return }
+        if (installing != null) return
+        if (!act.online()) { say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
+        if (!Installer.canInstall(act)) { say("Permita que o ZallOS instale apps e aperte A de novo"); Installer.askPermission(act); return }
+        installing = "Procurando ${p.name} no F-Droid…"; redraw()
+        Thread {
+            val err = runCatching { Installer.installUrl(act, Ports.apkUrl(p.pkg), p.name, "port-" + p.pkg) { msg -> act.runOnUiThread { installing = msg; redraw() } } }
+                .getOrElse { "Falha ao baixar o ${p.name}: ${it.message}" }
+            act.runOnUiThread { installing = null; err?.let(::say); redraw() }
+        }.start()
+    }
+
     fun installEmus(list: List<Emu>) {
         if (installing != null || list.isEmpty()) return
         if (!act.online()) { say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
@@ -687,6 +706,7 @@ class App(val act: MainActivity) {
 
     fun installed(msg: String) {
         Sfx.play(if ("✓" in msg) Sfx.S.DONE else Sfx.S.ERROR)
+        if ("✓" in msg) act.rescan()   // jogo da loja instalado: aparece em Jogos Android
         say(if (msg.startsWith("RetroArch")) "RetroArch instalado ✓ · abra ele uma vez e baixe os cores em Atualizador online" else msg)
         redraw()
     }
