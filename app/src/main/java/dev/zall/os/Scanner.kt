@@ -106,14 +106,32 @@ object Scanner {
      * mais os .apk da pasta android/ do cartão (instalados abrem direto; não instalados, instalam ao abrir).
      */
     @Suppress("DEPRECATION")
+    /** emulador (ou ferramenta de emulador) instalado que não está no catálogo: vai para Opções › Emuladores, não para Jogos Android */
+    private val EMU_RX = Regex("(?i)emu|retroarch|ppsspp|dolphin|citra|azahar|lime3ds|drastic|melonds|seedless|yuzu|eden|sudachi|citron|skyline|ryujinx|strato|duckstation|aethersx2|nethersx2|pcsx|mupen|lemuroid|mgba|flycast|redream|reicast|winlator|gamehub|mobox|mame|fbneo|snes9x|vita3k|cemu|xenia|pizzaboy|myboy|johngba|nostalgia|epsxe|fpse|ppsspp|daijisho|es-de|esde|beacon|pegasus")
+    fun isEmuApp(pkg: String, label: String) = EMU_RX.containsMatchIn(pkg) || EMU_RX.containsMatchIn(label.replace(" ", ""))
+
+    /** emuladores instalados que o ZallOS não conhece (aparecem em Opções › Emuladores, com desinstalar) */
+    fun extraEmus(ctx: Context): List<Pair<String, String>> {
+        val pm = ctx.packageManager
+        val known = Catalog.emus.values.flatMap { it.packages }.toSet() + ctx.packageName + Ports.allPkgs(ctx)
+        return pm.getInstalledApplications(0).asSequence()
+            .filter { it.packageName !in known && (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 && pm.getLaunchIntentForPackage(it.packageName) != null }
+            .map { it.packageName to pm.getApplicationLabel(it).toString() }
+            .filter { (p, l) -> isEmuApp(p, l) }.sortedBy { it.second.lowercase() }.toList()
+    }
+
     private fun androidGames(ctx: Context, roots: List<File>): List<Game> {
         val pm = ctx.packageManager
         val emuPkgs = Catalog.emus.values.flatMap { it.packages }.toSet() + ctx.packageName
         val out = LinkedHashMap<String, Game>()
+        val storePkgs = Ports.allPkgs(ctx)
         for (a in pm.getInstalledApplications(0)) {
             val game = a.category == ApplicationInfo.CATEGORY_GAME || (a.flags and ApplicationInfo.FLAG_IS_GAME) != 0
-            if ((game || Ports.list.any { it.pkg == a.packageName }) && a.packageName !in emuPkgs && pm.getLaunchIntentForPackage(a.packageName) != null)
-                out[a.packageName] = Game(pm.getApplicationLabel(a).toString(), "", "and", a.packageName)
+            if ((game || a.packageName in storePkgs) && a.packageName !in emuPkgs && pm.getLaunchIntentForPackage(a.packageName) != null) {
+                val label = pm.getApplicationLabel(a).toString()
+                if (a.packageName !in storePkgs && isEmuApp(a.packageName, label)) continue   // emulador: fica só em Opções
+                out[a.packageName] = Game(label, "", "and", a.packageName)
+            }
         }
         for (root in roots) for (folder in listOf("android", "Android Games", "apk", "APK", "apps")) {
             val files = File(root, folder).takeIf { it.isDirectory && !(folder == "android" && File(it, "data").isDirectory) }?.listFiles() ?: continue
@@ -122,6 +140,7 @@ object Scanner {
                 val info = runCatching { pm.getPackageArchiveInfo(f.absolutePath, 0) }.getOrNull() ?: continue
                 val pkg = info.packageName
                 if (pkg in out || pkg in emuPkgs) continue
+                if (pkg !in storePkgs && isEmuApp(pkg, f.nameWithoutExtension)) continue
                 val installed = pm.getLaunchIntentForPackage(pkg) != null
                 val label = runCatching { pm.getApplicationInfo(pkg, 0).let { pm.getApplicationLabel(it).toString() } }.getOrNull()
                     ?: runCatching { info.applicationInfo?.let { ai -> ai.sourceDir = f.absolutePath; ai.publicSourceDir = f.absolutePath; pm.getApplicationLabel(ai).toString() } }.getOrNull()

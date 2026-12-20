@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- capas, logos e RetroAchievements (próximas etapas) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- saber se há internet (Wi-Fi) antes de baixar -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- achar os emuladores instalados e os jogos Android -->
@@ -21,7 +22,9 @@
         android:icon="@drawable/ic_zallos"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
         android:requestLegacyExternalStorage="true"
-        android:allowBackup="true">
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".TopHolder"
@@ -48,6 +51,22 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Comunidade: conversa por idioma, estilo Discord -->
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <!-- ZallWeb: navegador do ZallOS -->
+        <activity
+            android:name=".WebActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
 
         <!-- fecha o emulador ao sair do jogo (Android 14 não deixa outro app encerrar processos): toca em "Forçar parada" -->
         <service

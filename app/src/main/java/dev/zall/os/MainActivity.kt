@@ -27,19 +27,29 @@ import android.widget.LinearLayout
 class MainActivity : Activity() {
     lateinit var app: App
     private var top: Presentation? = null
+    companion object { private var current: java.lang.ref.WeakReference<MainActivity>? = null }
     private var installReceiver: android.content.BroadcastReceiver? = null
     private lateinit var topView: TopView
     private lateinit var bottomView: BottomView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // o Android pode abrir uma 2ª cópia (botão Início × ícone): fica só a nova, senão duas telas de cima se sobrepõem
+        current?.get()?.takeIf { it !== this && !it.isFinishing }?.let { old -> runCatching { old.top?.dismiss(); old.top = null; old.finish() } }
+        current = java.lang.ref.WeakReference(this)
         installCrashLog()
         Launcher.appCtx = applicationContext
+        Catalog.base = getSharedPreferences("zallos", MODE_PRIVATE).getString("base_dir", "")?.takeIf { it.isNotEmpty() }?.let { java.io.File(it) }
         Catalog.load(this)
         Ui.init(this)
         app = App(this)
         Art.onLoaded = { runOnUiThread { app.redraw() } }
+        Scraper.onSynopsis = { runOnUiThread { app.redraw() } }
         TopHolder.onBack = { runOnUiThread { if (app.mode == App.Mode.PLAY) { app.endPlay(quit = false); app.openPkg = null } else if (app.mode == App.Mode.LAUNCH) TopHolder.close() } }
+        app.store.migrateHub(); Pal.hub = true; Pal.tint = app.store.tint
+        // 0.17: "media" virou "Capas" (mesmo conteúdo)
+        runCatching { val u = Catalog.userDir(); val old = java.io.File(u, "media"); val new = java.io.File(u, "Capas")
+            if (old.isDirectory && !new.exists()) old.renameTo(new) }
         Tr.en = app.store.lang == "en"; Pal.dark = app.store.dark; Pal.liso = app.store.bgStyle == "liso"
         Sfx.enabled = app.store.sounds; Sfx.init()
         topView = TopView(this, app)
@@ -52,6 +62,7 @@ class MainActivity : Activity() {
             override fun onReceive(c: Context?, i: Intent?) { bottomView.statusAt = 0L; bottomView.invalidate() }
         }, android.content.IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) }) }
         if (!hasStorage()) askStorage() else rescan()
+        routeHome(intent)
         // procura atualização uma vez por dia
         if (System.currentTimeMillis() - app.store.lastUpdateCheck > 86_400_000L && online()) app.checkUpdate(manual = false)
         // emuladores: uma vez por dia, só no Wi‑Fi (APKs grandes) e se a opção estiver ligada
@@ -135,13 +146,10 @@ class MainActivity : Activity() {
         .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
     /** abre a tela inicial original do aparelho (a que tem a lista de apps abertos) */
-    fun androidHome() {
-        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val other = packageManager.queryIntentActivities(i, 0).firstOrNull { it.activityInfo.packageName != packageName }
-        if (other == null) { app.say("Não achei outra tela inicial no aparelho"); return }
-        runCatching { startActivity(Intent(i).setClassName(other.activityInfo.packageName, other.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { app.say("Não consegui abrir: ${it.message}") }
-    }
+    fun androidHome() = exitToAndroid()
+
+    /** escolher uma pasta de jogos (o Android mostra as pastas do aparelho e do cartão) */
+    fun pickRomFolder() { runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 7731) }.onFailure { app.say("Não consegui abrir o seletor de pastas") } }
 
     /** não achou jogos: pergunta onde estão */
     private fun askGamesFolder() {
@@ -155,6 +163,13 @@ class MainActivity : Activity() {
     @Deprecated("API antiga, mas simples aqui")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7751) {
+            val cb = authThen; authThen = null
+            val t = if (resultCode == RESULT_OK) runCatching { com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).accessToken }
+                .onFailure { app.say("Não deu para entrar no Google: " + (it.message ?: "erro").take(80)) }.getOrNull()
+                else { app.say("O Google não liberou o login. Se acabou de cadastrar, espere alguns minutos e tente de novo"); null }
+            cb?.invoke(t); return
+        }
         if (requestCode != 7731 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         // content://…/tree/primary:Roms  ou  …/tree/1234-ABCD:roms  →  caminho de arquivo
@@ -162,7 +177,8 @@ class MainActivity : Activity() {
         val vol = id.substringBefore(':'); val rel = id.substringAfter(':', "")
         val base = if (vol.equals("primary", true)) "/storage/emulated/0" else "/storage/$vol"
         val dir = java.io.File(base, rel)
-        app.store.setRoots(listOf(dir)); app.say("Procurando em ${dir.path}"); rescan()
+        app.store.addRoot(dir); app.say("Pasta adicionada: ${dir.path}"); rescan()
+        if (app.mode == App.Mode.SETUP || app.mode == App.Mode.OPTIONS) app.findRoms()
     }
 
     fun leavePlay() {
@@ -202,6 +218,29 @@ class MainActivity : Activity() {
     fun openWifi() {
         runCatching { startActivity(Intent(Settings.Panel.ACTION_WIFI)) }.onFailure { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
     }
+    /** a tela inicial do próprio Android (a que não é o ZallOS) */
+    private fun stockHome(): Intent? = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+        .map { it.activityInfo }.firstOrNull { it.packageName != packageName && !it.name.endsWith("FallbackHome") }
+        ?.let { Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClassName(it.packageName, it.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+
+    fun exitToAndroid() {
+        val h = stockHome() ?: run { app.say("Não achei a tela inicial do Android"); return }
+        app.store.androidMode = true
+        Music.release()
+        top?.dismiss(); top = null
+        startActivity(h); moveTaskToBack(true)
+    }
+
+    /** Início (HOME) enquanto está "no Android": repassa para a tela do Android; o ícone do ZallOS volta para ele */
+    private fun routeHome(i: Intent?): Boolean {
+        if (i?.hasCategory(Intent.CATEGORY_LAUNCHER) == true) { app.store.androidMode = false; return false }
+        if (!app.store.androidMode || i?.hasCategory(Intent.CATEGORY_HOME) != true) return false
+        val h = stockHome() ?: return false
+        top?.dismiss(); top = null
+        startActivity(h); moveTaskToBack(true); return true
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); routeHome(intent) }
+
     fun isDefaultHome(): Boolean {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         return packageManager.resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
@@ -277,6 +316,9 @@ class MainActivity : Activity() {
      */
     override fun onTopResumedActivityChanged(isTop: Boolean) {
         super.onTopResumedActivityChanged(isTop)
+        // outro app do Android ficou na frente (mesmo na outra tela): a música do ZallOS para; voltou: segue
+        app.away = !isTop && !app.ownActivity
+        if (app.away) Music.release() else app.redraw()
         if (!isTop || app.mode != App.Mode.PLAY || System.currentTimeMillis() - app.playAt < 3000) return
         val pkg = app.playing?.pkg ?: app.openPkg
         Thread {
@@ -298,12 +340,17 @@ class MainActivity : Activity() {
         app.store.finishSession()   // voltou do jogo: soma o tempo jogado
         // voltou do jogo de duas telas: fecha o emulador (ele já está em segundo plano)
         // (não abre mais a tela de Forçar parada ao voltar: o emulador já saiu pelo menu dele)
-        app.openPkg = null
-        if (top == null && otherDisplay() != null) layoutScreens()
+        app.openPkg = null; app.ownActivity = false
+        if (app.mode == App.Mode.CHAT) { app.mode = App.Mode.APPS; Chat.onAny = null }   // saiu da Comunidade
+        if (app.rescanOnResume) { app.rescanOnResume = false; app.afterUninstall(); rescan(); if (app.mode == App.Mode.EMUS) app.loadEmuExtra() }
+        if (top == null && otherDisplay() != null && !app.store.androidMode) layoutScreens()
         app.redraw()
     }
 
-    override fun onDestroy() { Sfx.release(); top?.dismiss(); installReceiver?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
+    override fun onPause() { if (!app.ownActivity) Music.release(); super.onPause() }
+    /** saiu da tela (outro app, jogo ou tela apagada): o acesso pelo PC desliga sozinho */
+    override fun onStop() { if (Files.running) { Files.stop(); app.say("Acesso pelo PC desligado") }; super.onStop() }
+    override fun onDestroy() { if (current?.get() === this || current?.get() == null) { Sfx.release(); Music.release() }; top?.dismiss(); installReceiver?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 
     // ---------- botões ----------
     private var lastRepeatAt = 0L
@@ -344,7 +391,7 @@ class MainActivity : Activity() {
         val before = app.all().size
         Thread {
             // 0.3: os fundos antigos eram imagens de gameplay; apaga uma vez para usar a arte do jogo
-            if (!app.store.flag("bg_v3")) { runCatching { java.io.File(Catalog.userDir(), "media").listFiles()?.forEach { java.io.File(it, "backgrounds").deleteRecursively() } }; app.store.setFlag("bg_v3") }
+            if (!app.store.flag("bg_v3")) { runCatching { java.io.File(Catalog.userDir(), "Capas").listFiles()?.forEach { java.io.File(it, "backgrounds").deleteRecursively() } }; app.store.setFlag("bg_v3") }
             val found = runCatching { Scanner.scan(this, app.store.roots(this)) }.getOrDefault(emptyMap())
             runOnUiThread {
                 // ao ligar o console o cartão demora a montar: sem jogos, tenta de novo por ~20 s antes de entrar
@@ -519,6 +566,64 @@ class MainActivity : Activity() {
 
     fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { app.say("Não consegui abrir o navegador") } }
 
+    /** armazenamentos para a pasta do ZallOS: (nome, raiz, bytes livres) */
+    fun volumes(): List<Triple<String, String, Long>> = getExternalFilesDirs(null).filterNotNull().mapNotNull { f ->
+        val root = f.absolutePath.substringBefore("/Android/")
+        val free = runCatching { android.os.StatFs(root).availableBytes }.getOrDefault(0L)
+        Triple(if (root.startsWith("/storage/emulated/")) "Aparelho" else "Cartão SD", root, free)
+    }.distinctBy { it.second }
+
+    /** [danger] = apaga algo para sempre: o botão já marcado é o Cancelar, para um A sem querer não apagar */
+    fun confirm(title: String, msg: String, yes: String, danger: Boolean = false, then: () -> Unit) {
+        val d = TrDialog(this).setTitle(title).setMessage(msg).setPositiveButton(yes) { _, _ -> then() }.setNegativeButton("Cancelar", null).create()
+        d.setOnShowListener { d.getButton(if (danger) android.app.AlertDialog.BUTTON_NEGATIVE else android.app.AlertDialog.BUTTON_POSITIVE)?.requestFocus() }
+        d.show()
+    }
+
+    /** lista para escolher com o direcional e A (ex.: em qual playlist pôr a música) */
+    fun pickFrom(title: String, items: List<String>, done: (Int) -> Unit) {
+        TrDialog(this).setTitle(title).setItems(items.toTypedArray()) { _, i -> done(i) }.setNegativeButton("Cancelar", null).show()
+    }
+
+    // ---------- Entrar com Google (só para os saves) ----------
+    private var authThen: ((String?) -> Unit)? = null
+    /** pega o acesso ao Drive; [interactive] = pode mostrar a tela de escolher conta do Google */
+    fun driveToken(interactive: Boolean, then: (String?) -> Unit) {
+        val req = com.google.android.gms.auth.api.identity.AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/drive.file"))).build()
+        com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).authorize(req)
+            .addOnSuccessListener { r ->
+                if (!r.hasResolution()) then(r.accessToken)
+                else if (!interactive) then(null)
+                else { authThen = then; runCatching { startIntentSenderForResult(r.pendingIntent!!.intentSender, 7751, null, 0, 0, 0, null) }.onFailure { authThen = null; then(null) } }
+            }
+            .addOnFailureListener { e -> if (interactive) app.say("Não deu para entrar no Google: " + (e.message ?: "erro").take(80)); then(null) }
+    }
+    fun googleLogin() {
+        app.say("Abrindo o login do Google…")
+        driveToken(true) { t ->
+            if (t == null) return@driveToken
+            app.store.driveOn = true; app.say("Conta Google conectada ✓ Salvando os saves…"); app.redraw()
+            Cloud.driveBackup(this, app.store, t) { m -> runOnUiThread { m?.let { app.say(it) }; app.redraw() } }
+        }
+    }
+    fun googleLogout() {
+        TrDialog(this).setTitle("Sair da conta Google?").setMessage("Os saves que já estão no Drive continuam lá. O ZallOS para de enviar.")
+            .setPositiveButton("Sair") { _, _ -> app.store.driveOn = false; app.store.driveFileId = ""; app.redraw() }
+            .setNegativeButton("Cancelar", null).show()
+    }
+    fun driveSaveNow(quiet: Boolean = false) = driveToken(!quiet) { t ->
+        if (t == null) { if (!quiet) app.say("Entre na conta Google primeiro"); return@driveToken }
+        if (!quiet) app.say("Salvando os saves…")
+        Cloud.driveBackup(this, app.store, t, quiet) { m -> runOnUiThread { m?.let { app.say(it) }; app.redraw() } }
+    }
+    fun driveRestore() {
+        TrDialog(this).setTitle("Voltar os saves do Google Drive?").setMessage("Baixa o último backup e coloca os saves no lugar. Os saves de agora são guardados antes em ZallOS/Backups, para dar para desfazer.")
+            .setPositiveButton("Restaurar") { _, _ -> driveToken(true) { t -> if (t == null) return@driveToken
+                app.say("Baixando do Google Drive…"); Cloud.driveRestore(this, app.store, t) { m -> runOnUiThread { app.say(m); app.redraw() } } } }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     fun askText(title: String, hint: String, initial: String, done: (String) -> Unit) {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val t = EditText(this).apply { this.hint = Tr.t(hint); setText(initial); setSingleLine(); selectAll() }
@@ -562,5 +667,27 @@ class MainActivity : Activity() {
                     app.redraw()
                 } }.start()
         }
+    }
+
+    /** o que o ZallOS faz (e não faz) com os seus dados — só o que é verdade no código */
+    fun showPrivacy() {
+        val msg = """
+O QUE O ZALLOS FAZ PARA PROTEGER VOCÊ
+• Senhas e chaves (RetroAchievements, ScreenScraper e SteamGridDB) ficam criptografadas no cofre do Android (Keystore), só neste aparelho.
+• O backup do Android está desligado para o ZallOS: os dados do ZallOS (contas, chaves) não vão para a nuvem nem para outro aparelho.
+• Só usa conexões seguras (HTTPS).
+• ZallWeb: não guarda histórico, cookies, cache nem dados de formulário. Ao fechar, apaga tudo. Não tem acesso aos seus arquivos nem à localização.
+• Comunidade: as mensagens não são salvas no aparelho, só ficam na tela enquanto o chat está aberto. O chat bloqueia links, e-mails, telefones e senhas.
+• Sem propaganda, sem rastreamento e sem conta do ZallOS.
+
+A PURA VERDADE (O QUE VOCÊ PRECISA SABER)
+• Ficam guardados no aparelho: nome do perfil, tempo de jogo, favoritos, playlists e configurações. Nada disso é enviado para ninguém.
+• A Comunidade passa por um servidor público (ntfy.sh): qualquer pessoa na sala pode ler o que você escreve. Não mande dados pessoais.
+• O ZallWeb usa o navegador interno do Android do RG DS, que é de 2023 e não recebe mais atualizações. Evite entrar em banco, e-mail ou contas importantes por ele.
+• Saves na nuvem: com "Entrar com Google" o ZallOS só consegue ver o arquivo zallos-saves.zip que ele mesmo criou no seu Drive; a senha fica com o Google, não com o ZallOS.
+• O ZallOS só fala com a internet quando precisa: RetroAchievements (conquistas), ScreenScraper e SteamGridDB (capas), GitHub (Loja e atualizações), ntfy.sh (Comunidade), Google Drive (seus saves, se você entrar), MusicBrainz/Cover Art Archive e Deezer (capas das músicas: envia só o nome do artista e do álbum; dá para desligar em Opções › Jogos).
+• Saves dos jogos só vão para a nuvem se você entrar com a conta Google (Opções › Conta); senão ficam só no cartão/aparelho.
+""".trim()
+        TrDialog(this).setTitle("Segurança e privacidade").setMessage(msg).setPositiveButton("Entendi", null).show()
     }
 }

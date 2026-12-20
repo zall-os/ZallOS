@@ -95,8 +95,7 @@ object Art {
     }
 
     fun system(ctx: Context, id: String): Bitmap? = get("sys:$id") {
-        runCatching { ctx.assets.open("systems/$id.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
-            ?: when (id) { "lib" -> trophy(); "free" -> gift(); else -> null }
+        PixelIcons.sized(id, 192)   // só pixel‑art (os desenhos antigos saíram)
     }
 
     /** troféu da Biblioteca, desenhado no traço da ZallEngine (tinta grossa, hachura e brilho), em 256×256 */
@@ -208,8 +207,20 @@ object Art {
     }
 
     /** ícone do app Android, para jogos Android */
+    /** capa dos ports da Loja: degradê na cor do jogo com o ícone pixel dele (o ícone do app quase nunca tem a ver com o jogo) */
+    private fun portCover(ctx: Context, pkg: String): Bitmap? = runCatching {
+        val it = Ports.itemFor(ctx, pkg) ?: return@runCatching null
+        if (!PixelIcons.has(it.icon)) return@runCatching null
+        val n = 256; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, n.toFloat(), n.toFloat(), it.color, StoreArt.mix(it.color, 0xFF120F1A.toInt(), 0.62f), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, n.toFloat(), n.toFloat(), p)
+        PixelIcons.sized(it.icon, (n * 0.6f).toInt())?.let { ic -> c.drawBitmap(ic, (n - ic.width) / 2f, (n - ic.height) / 2f, null) }
+        b
+    }.getOrNull()
+
     fun appIcon(ctx: Context, pkg: String): Bitmap? = get("app:$pkg") {
-        runCatching {
+        portCover(ctx, pkg) ?: runCatching {
             val d = ctx.packageManager.getApplicationIcon(pkg)
             Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, 192, 192); d.draw(Canvas(b)) }
         }.getOrNull()
@@ -225,6 +236,9 @@ object Art {
     /** miniatura de uma imagem da internet (prévia na busca de capas); baixa em segundo plano e chama [done] */
     private val remoteLoading = HashSet<String>()
     private val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+    /** a imagem desse endereço já falhou (não baixou ou não é imagem) */
+    fun isMissing(url: String) = "URL:$url" in missing
+
     fun remote(url: String, maxPx: Int, done: () -> Unit): Bitmap? {
         val key = "URL:$url"
         cache.get(key)?.let { return it }

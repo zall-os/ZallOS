@@ -85,9 +85,10 @@ object Installer {
     }
 
     /** baixa um APK de um endereço e manda instalar (usado também para atualizar o próprio ZallOS) */
-    fun installUrl(ctx: Context, url: String, name: String, file: String, progress: (String) -> Unit): String? = runCatching {
+    fun installUrl(ctx: Context, url: String, name: String, file: String, onPkg: (String) -> Unit = {}, progress: (String) -> Unit): String? = runCatching {
         val apk = File(ctx.externalCacheDir ?: ctx.cacheDir, "$file.apk")
         download(url, apk) { pct -> progress("Baixando $name… $pct%") }
+        ctx.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName?.let(onPkg)
         progress("Instalando $name…")
         commit(ctx, apk, name)
         null
@@ -156,6 +157,9 @@ object Installer {
         val c = open(url)
         try { return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
     }
+
+    /** baixa um arquivo qualquer (ROM homebrew, mod) direto do lugar oficial */
+    fun fetch(url: String, out: File, pct: (Int) -> Unit) { out.parentFile?.mkdirs(); val tmp = File(out.path + ".part"); download(url, tmp, pct); if (!tmp.renameTo(out)) { tmp.copyTo(out, true); tmp.delete() } }
 
     private fun download(url: String, out: File, pct: (Int) -> Unit) {
         var c = open(url)

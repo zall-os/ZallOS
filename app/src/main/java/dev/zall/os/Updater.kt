@@ -32,5 +32,5 @@ object Updater {
     }
 
     fun install(ctx: Context, r: Release, progress: (String) -> Unit): String? =
-        Installer.installUrl(ctx, r.apkUrl, "ZallOS ${r.version}", "zallos-update", progress)
+        Installer.installUrl(ctx, r.apkUrl, "ZallOS ${r.version}", "zallos-update", progress = progress)
 }

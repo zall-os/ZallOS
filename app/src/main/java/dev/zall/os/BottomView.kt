@@ -62,7 +62,17 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.MEDIA -> media(c)
             App.Mode.EMUS -> emus(c)
             App.Mode.STORE -> store(c)
+            App.Mode.TROPHY -> trophy(c)
+            App.Mode.APPS -> appsScreen(c)
+            App.Mode.FILES -> filesScreen(c)
+            App.Mode.MUSIC -> musicScreen(c)
+            App.Mode.CHAT -> chatScreen(c)
         }
+        // música tema: só no Hub, com um jogo escolhido
+        // durante o jogo (e na abertura dele) o ZallOS fica em silêncio; o ZallMusic também cala a música do menu
+        if (app.mode == App.Mode.PLAY || app.mode == App.Mode.LAUNCH || app.playing != null || app.away || ZallMusic.active) Music.want(null) else
+        Music.want((if (app.mode == App.Mode.LIST && app.hub()) app.game()?.let { g -> musicMemo.getOrPut(g.key) { Music.fileFor(g)?.path ?: "" } }?.ifEmpty { null } else null) ?: Music.menu(context))
+        if (app.mode == App.Mode.LIST && app.hub()) return   // o Hub tem barra própria
         statusBar(c)
         hints(c)
     }
@@ -71,6 +81,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
 
     /** barra de cima da tela de baixo: logo · Wi‑Fi · bateria · hora · foto do RetroAchievements */
     private fun statusBar(c: Canvas) {
+        if (Pal.hub) { miniStatus(c); return }
         ui.round(c, 0f, 0f, 640f, 30f, 0f, Pal.bar)
         ui.zallMark(c, 14f, 22f, 17f)
         val now = System.currentTimeMillis()
@@ -131,10 +142,24 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             App.Mode.LIBGAME -> listOf("A" to "Usar / traduzir", "B" to "Voltar")
             App.Mode.MEDIA -> listOf("A" to "Usar", "X" to "Buscar nome", "L/R" to "Aba", "B" to "Voltar")
             App.Mode.SETUP -> listOf("A" to "Selecionar", "B" to "Voltar")
-            App.Mode.EMUS -> listOf("A" to "Instalar", "START" to "Instalar os que faltam", "B" to "Voltar")
-            App.Mode.STORE -> listOf("A" to (if (Ports.list.getOrNull(app.pi)?.let { Ports.installed(context, it.pkg) } == true) "Jogar" else "Baixar"), "B" to "Voltar")
+            App.Mode.EMUS -> listOf("A" to (if (app.emuRows().getOrNull(app.ei)?.emu?.install == null) "Abrir" else "Instalar"), "Y" to "Desinstalar", "START" to "Instalar os que faltam", "B" to "Voltar")
+            App.Mode.TROPHY -> listOfNotNull(if (app.trophyTab == 2) "A" to "Abrir" else if (app.trophyTab == 1) "A" to "Jogar" else null, "L/R" to "Aba", "B" to "Voltar")
+            App.Mode.APPS -> listOf("A" to "Abrir", "B" to "Voltar")
+            App.Mode.FILES -> listOf("A" to "Abrir", "Y" to if (app.side == 0) "Copiar →" else "← Copiar", "X" to "Opções", "B" to "Voltar")
+            App.Mode.MUSIC -> { val r = app.musicRows().getOrNull(app.mui)
+                listOfNotNull("A" to (when (r?.kind) { "track" -> if (r.track == ZallMusic.cur && ZallMusic.isPlaying) "Pausar" else "Tocar"; "new" -> "Criar"; else -> "Abrir" }),
+                    when { r?.kind == "track" && app.musicTab == 1 && app.musicOpen != null -> "X" to "Tirar"; r?.kind == "track" -> "X" to "+ Playlist"; r?.kind == "pl" -> "X" to "Apagar"; else -> null },
+                    "←→" to "Pular", "L/R" to "Aba", "B" to "Voltar") }
+            App.Mode.CHAT -> listOf("A" to "Escrever", "↑↓" to "Rolar", "L/R" to "Sala", "B" to "Voltar")
+            App.Mode.STORE -> listOfNotNull("A" to (if (app.storeItem()?.let { Ports.installed(context, it) } == true) "Jogar" else "Baixar"), "L/R" to "Aba", if (Ports.filters(app.storeTab).size > 1) "Y" to "Filtro" else null, "B" to "Voltar")
         }
         var x = 14f
+        if (Pal.hub && list.isNotEmpty()) {
+            // pílula de vidro só do tamanho das dicas
+            val tw = list.sumOf { (k, l) -> (maxOf(22f, ui.width(k, 10f) + 10f) + 5f + ui.width(l, 13f) + 16f).toDouble() }.toFloat() + 8f
+            ui.round(c, 8f, y + 6f, tw, 34f, 17f, glass); ui.border(c, 8f, y + 6f, tw, 34f, 17f, glassHi, 1f)
+            x = 18f
+        }
         for ((k, label) in list) {
             val col = when (k) { "A" -> 0xFFE04848.toInt(); "B" -> 0xFFF2B316.toInt(); "Y" -> 0xFF21B573.toInt(); else -> 0xFF6B7585.toInt() }
             val kw = maxOf(22f, ui.width(k, 10f) + 10f)
@@ -169,7 +194,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             val y = cy + d * 104f * (1f - 0.1f * minOf(ad, 3f)) - size / 2
             val x = 34f + d * d * 16f + (196f - size) / 2
             sysSquare(c, t, x, y, size, selected = i == app.si)
-            if (i == app.si) ui.border(c, x - 3f, y - 3f, size + 6f, size + 6f, size * .2f, Pal.accent, 4f)
+            if (i == app.si && !Pal.hub) ui.border(c, x - 3f, y - 3f, size + 6f, size + 6f, size * .2f, Pal.accent, 4f)
             else ui.round(c, x, y, size, size, size * .18f, ((minOf(ad, 3f) * (if (Pal.liso) 120 else 45)).toInt().coerceAtMost(200) shl 24) or (Pal.bg and 0xFFFFFF))
             val hy = maxOf(y, top); val hb = minOf(y + size, bot)
             if (hb > hy) hit(x, hy, size, hb - hy) { app.tapTile(i) }
@@ -200,7 +225,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         ui.round(c, x, y, cw, 26f, 13f, t.color); ui.txt(c, chip, x + 11f, y + 17f, 12f, Color.WHITE)
         y += 50f
         val sub = sys?.let { s -> Launcher.emuFor(app.store, s)?.name?.let { "Abre no $it" } } ?: when (t.id) {
-            "rec" -> "Os últimos que você jogou"; "fav" -> "Os que você marcou com Y"; "lib" -> "Todos os jogos com conquistas"; "free" -> "Baixe direto para o console"; else -> "" }
+            "rec" -> "Os últimos que você jogou"; "fav" -> "Os que você marcou com Y"; "lib" -> "Últimas conquistas e progresso por jogo"; "free" -> "Baixe direto para o console"; else -> "" }
         ui.txt(c, sub, x, y, 14f, Pal.muted, maxW = w)
         hit(x, top, w, bot - top) { app.tapTile(app.si) }
         if (app.scanning) ui.txt(c, "Procurando jogos…", 440f, H - 56f, 13f, Pal.muted, align = Paint.Align.CENTER)
@@ -210,6 +235,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     /** símbolo do sistema já reduzido para o tamanho na tela (de 8 em 8 px), para o carrossel não reescalar a cada quadro */
     private val symCache = HashMap<String, android.graphics.Bitmap>()
     private fun symbol(id: String, px: Int): android.graphics.Bitmap? {
+        if (PixelIcons.has(id)) return PixelIcons.sized(id, px)   // pixel‑art: ampliado sem filtro, nítido
         val b = Art.system(context, id) ?: return null
         val sz = ((px + 7) / 8 * 8).coerceAtLeast(8)
         val key = "$id:$sz"
@@ -235,6 +261,13 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     private fun sysSquare(c: Canvas, t: App.Tile, x: Float, y: Float, size: Float, selected: Boolean = true) {
+        if (Pal.hub) {
+            // visual novo: só o ícone pixelado, com sombra oval embaixo (sem quadrado)
+            ui.round(c, x + size * .2f, y + size * .9f, size * .6f, size * .07f, size * .035f, if (Pal.dark) 0x55000000 else 0x22000000)
+            symbol(t.id, ui.s(size).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(x + size / 2) - bm.width / 2f, ui.s(y + size / 2) - bm.height / 2f, logoPaint) }
+                ?: ui.txt(c, t.short, x + size / 2, y + size * .62f, size * .3f, Pal.text, align = Paint.Align.CENTER, weight = 900)
+            return
+        }
         ui.round(c, x, y, size, size, size * .18f, t.color)
         if (selected && !Pal.liso) ui.stripes(c, x, y, size, size, size * .18f, carPhase())
         symbol(t.id, ui.s(size * .8f).toInt())?.let { bm ->
@@ -247,7 +280,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     private var lastMode: App.Mode? = null; private var transAt = 0L; private var transIn = true
     private fun transition(c: Canvas): Boolean {
         val m = app.mode
-        val car = app.store.homeStyle == "carousel" && app.store.listStyle == "carousel"
+        val car = app.homeStyle() == "carousel" && (app.store.listStyle == "carousel" || app.hub() && app.store.hubCar)
         if (m != lastMode) {
             if (car && ((lastMode == App.Mode.HOME && m == App.Mode.LIST) || (lastMode == App.Mode.LIST && m == App.Mode.HOME))) { transAt = System.currentTimeMillis(); transIn = m == App.Mode.LIST }
             lastMode = m
@@ -280,7 +313,8 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     private fun carPhase() = (System.currentTimeMillis() % 12_000L) * 36f / 12_000f
 
     private fun home(c: Canvas) {
-        if (app.store.homeStyle == "carousel") { carousel(c); return }
+        if (app.hub()) { hubHome(c); return }
+        if (app.homeStyle() == "carousel") { carousel(c); return }
         val tiles = app.tiles()
         val cols = 6; val gap = 10f; val top = 44f
         val rows = maxOf(3, (tiles.size + cols - 1) / cols)
@@ -300,6 +334,67 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             hit(x, y, tw, th) { app.tapTile(i) }
         }
         if (app.scanning) ui.txt(c, "Procurando jogos…", 320f, H - 60f, 13f, Pal.muted, align = Paint.Align.CENTER)
+    }
+
+    /** Início no visual novo: quadrados escuros com brilho em cima e o ícone do sistema grande no meio */
+    private var homeScroll = 0f
+    private var homePos = -1f
+    /** Início em carrossel no visual novo: o console escolhido grande no meio, os vizinhos menores e apagados dos lados */
+    private fun hubHomeCarousel(c: Canvas) {
+        val tiles = app.tiles(); if (tiles.isEmpty()) return
+        if (homePos < 0f || kotlin.math.abs(app.si - homePos) > 6f) homePos = app.si.toFloat()
+        homePos += (app.si - homePos) * 0.3f
+        if (kotlin.math.abs(app.si - homePos) < 0.01f) homePos = app.si.toFloat() else postInvalidateOnAnimation()
+        val cy = 230f
+        val near = tiles.indices.filter { kotlin.math.abs(it - homePos) <= 3.2f }.sortedByDescending { kotlin.math.abs(it - homePos) }
+        for (i in near) {
+            val t = tiles[i]; val d = i - homePos; val ad = kotlin.math.abs(d)
+            val sz = 176f / (1f + ad * 0.45f)
+            val x = 320f + d * 150f * (1f - 0.12f * minOf(ad, 3f)) - sz / 2; val y = cy - sz / 2
+            tileSquare(c, x, y, sz, i == app.si)
+            symbol(t.id, ui.s(sz * 0.66f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(x + sz / 2) - bm.width / 2f, ui.s(y + sz / 2 + 3f) - bm.height / 2f, logoPaint) }
+                ?: ui.txt(c, t.short, x + sz / 2, y + sz / 2 + 14f, 36f, Pal.text, align = Paint.Align.CENTER)
+            if (i != app.si) { ui.fill.color = (minOf(ad, 3f) * 45).toInt() shl 24 or (Pal.bg and 0xFFFFFF); c.drawRoundRect(android.graphics.RectF(ui.s(x), ui.s(y), ui.s(x + sz), ui.s(y + sz)), ui.s(18f), ui.s(18f), ui.fill) }
+            hit(x, y, sz, sz) { app.tapTile(i) }
+        }
+        val t = tiles.getOrNull(app.si) ?: return
+        ui.txt(c, label(t), 320f, 368f, 22f, Pal.text, align = Paint.Align.CENTER, weight = 900)
+        // pontinhos de posição
+        val n = tiles.size; var dx = 320f - (n * 10f) / 2
+        for (i in 0 until n) { ui.round(c, dx + (if (i == app.si) 0f else 2f), 386f, if (i == app.si) 14f else 6f, 6f, 3f, if (i == app.si) Pal.accent else Pal.track); dx += if (i == app.si) 18f else 10f }
+    }
+
+    private fun hubHome(c: Canvas) {
+        if (app.homeStyle() == "hcarousel") { hubHomeCarousel(c); return }
+        if (app.homeStyle() == "carousel") { carousel(c); return }   // vertical: emenda no carrossel de jogos
+        val tiles = app.tiles(); val cols = 5; val sz = 104f; val gap = 12f
+        val x0 = (640f - cols * sz - (cols - 1) * gap) / 2; val top = 44f; val bot = H - 50f
+        val selRow = app.si / cols
+        val rowsVis = ((bot - top + gap) / (sz + gap)).toInt().coerceAtLeast(1)
+        val firstRow = (selRow - rowsVis + 1).coerceAtLeast(0).let { if (selRow < homeScroll) selRow else maxOf(it, homeScroll.toInt()) }
+        homeScroll = firstRow.toFloat()
+        c.save(); c.clipRect(0f, ui.s(top - 6f), width.toFloat(), ui.s(bot))
+        tiles.forEachIndexed { i, t ->
+            val row = i / cols - firstRow; if (row < 0 || row >= rowsVis + 1) return@forEachIndexed
+            val x = x0 + (i % cols) * (sz + gap); val y = top + row * (sz + gap)
+            val sel = i == app.si
+            tileSquare(c, x, y, sz, sel)
+            val ic = sz * 0.66f
+            val bm = symbol(t.id, ui.s(ic).toInt())
+            if (bm != null) c.drawBitmap(bm, ui.s(x + sz / 2) - bm.width / 2f, ui.s(y + sz / 2 + 3f) - bm.height / 2f, logoPaint)
+            else ui.txt(c, t.short, x + sz / 2, y + sz / 2 + 16f, 40f, Pal.text, align = Paint.Align.CENTER)
+            hit(x, y, sz, sz) { app.tapTile(i) }
+        }
+        c.restore()
+        if (app.scanning) ui.txt(c, "Procurando jogos…", 320f, top - 8f, 12f, soft, align = Paint.Align.CENTER)
+    }
+
+    /** quadrado no visual novo: corpo escuro, faixa de brilho no alto, borda branca quando escolhido */
+    private fun tileSquare(c: Canvas, x: Float, y: Float, sz: Float, sel: Boolean) {
+        ui.round(c, x, y + 3f, sz, sz, 18f, if (Pal.dark) 0x66000000 else 0x1A000000)                       // sombra
+        ui.round(c, x, y, sz, sz, 18f, if (Pal.dark) (if (sel) 0xB33A3E46.toInt() else 0x802A2D33.toInt()) else (if (sel) 0xE6FFFFFF.toInt() else 0x99FFFFFF.toInt()))
+        ui.round(c, x + 6f, y + 5f, sz - 12f, sz * 0.32f, 13f, if (Pal.dark) 0x14FFFFFF else 0x99FFFFFF.toInt())    // brilho
+        ui.border(c, x, y, sz, sz, 18f, if (sel) Pal.accent else Pal.edge, if (sel) 3.5f else 1f)
     }
 
     private fun header(c: Canvas, title: String, right: String = "", color: Int? = null, icon: String? = null) {
@@ -350,6 +445,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     private fun list(c: Canvas) {
+        if (app.hub()) { hub(c); return }
         val t = app.tile() ?: return
         val games = app.list(t.id)
         header(c, t.name, if (games.isEmpty()) "" else "${app.gi + 1}/${games.size}", t.color, t.id)
@@ -452,6 +548,255 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         hit(x, top, w, bot - top) { app.tapGame(app.gi) }
     }
 
+    // ---------- estilo Hub (moderno): vidro escuro sobre a arte do jogo, chips de sistema e capas lado a lado ----------
+    private val glass get() = Pal.glass; private val glassHi get() = Pal.edge; private val teal get() = Pal.accent; private val tealBg get() = Pal.chipOn
+    private val soft get() = Pal.muted
+    private val musicMemo = HashMap<String, String>()
+    private val dimPaint = Paint().apply { isFilterBitmap = false; alpha = 150 }
+    private var hubPos = -1f; private var hubTile = ""; private var chipOff = 0f; private var hubWarmAt = 0L; private var hubWarmed = ""
+
+    private fun hub(c: Canvas) {
+        val t = app.tile() ?: return
+        val games = app.list(t.id); val g = games.getOrNull(app.gi)
+        // fundo: arte do jogo escolhido, escurecida (sem arte: escuro liso)
+        val bg = g?.takeIf { it.pkg == null }?.let { Art.backdrop(it, width, height) }
+        if (bg != null) c.drawBitmap(bg, 0f, 0f, null) else c.drawColor(0xFF14161B.toInt())
+        ui.fill.color = if (bg != null) Pal.veil else 0x00000000; c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ui.fill)
+
+        // pílula de cima: sistema, emulador e posição na lista
+        val sys = Catalog.sys(t.id)
+        ui.round(c, 150f, 10f, 300f, 46f, 23f, glass); ui.border(c, 150f, 10f, 300f, 46f, 23f, glassHi, 1f)
+        ui.round(c, 158f, 16f, 34f, 34f, 17f, t.color)
+        symbol(t.id, ui.s(26f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(175f) - bm.width / 2f, ui.s(33f) - bm.height / 2f, logoPaint) }
+            ?: ui.txt(c, t.short.take(3), 175f, 38f, 11f, Color.WHITE, align = Paint.Align.CENTER, weight = 900)
+        ui.txt(c, t.name, 202f, 31f, 13f, Pal.text, maxW = 180f, weight = 900)
+        val sub = if (Music.playing) "♫ tocando o tema do jogo" else sys?.let { s -> Launcher.emuFor(app.store, s)?.name?.let { "Abre no $it" } } ?: when (t.id) { "all" -> "Todos os seus jogos"; "rec" -> "Os últimos que você jogou"; else -> "" }
+        ui.txt(c, sub, 202f, 46f, 10f, soft, maxW = 180f, bold = false)
+        if (games.isNotEmpty()) {
+            ui.txt(c, "${app.gi + 1} / ${games.size}", 440f, 37f, 12f, Pal.text, align = Paint.Align.RIGHT, weight = 800)
+            ui.round(c, 202f, 51f, 236f, 2f, 1f, 0x33FFFFFF)
+            ui.round(c, 202f, 51f, 236f * (app.gi + 1) / games.size, 2f, 1f, teal)
+        }
+        // pílula da direita: Wi‑Fi, bateria e hora
+        hubStatus(c)
+        ui.zallMark(c, 16f, 38f, 17f)
+        // modo Carrossel: só as capas em arco e o jogo escolhido ao lado, sobre a arte do jogo
+        if (app.store.hubCar && games.isNotEmpty()) {
+            gameCarousel(c, games)
+            ui.txt(c, "A Jogar · ↑↓ Jogos · L/R Sistema · Y Favorito" + (if (games.getOrNull(app.gi)?.pkg != null) " · START Desinstalar" else "") + " · B Menu", 320f, 474f, 10f, soft, align = Paint.Align.CENTER, bold = false)
+            return
+        }
+
+        // ---- sistemas no alto, em chips com nome e quantidade (L/R ou ↑↓ trocam) ----
+        val ch = app.chips()
+        val sel = ch.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
+        val rowY = 70f; val rowH = 40f
+        ui.round(c, 16f, rowY - 4f, 560f, rowH + 8f, 24f, glass); ui.border(c, 16f, rowY - 4f, 560f, rowH + 8f, 24f, glassHi, 1f)
+        fun arrow(x: Float, s: String, d: Int) { ui.round(c, x, rowY + 5f, 30f, 30f, 15f, glassHi); ui.txt(c, s, x + 15f, rowY + 26f, 15f, Pal.text, align = Paint.Align.CENTER, weight = 900); hit(x, rowY, 30f, rowH) { app.hubChip(d) } }
+        arrow(22f, "‹", -1); arrow(540f, "›", 1)
+        val cx0 = 60f; val cx1 = 532f
+        val ws = ch.map { ui.width(chipLabel(it), 14f, 700) + ui.width(if (it.id == "store") "" else "${app.list(it.id).size}", 11f, 700) + 36f }
+        val selX = ws.take(sel).sum() + sel * 6f
+        val target = (selX + ws.getOrElse(sel) { 0f } / 2 - (cx1 - cx0) / 2).coerceIn(0f, maxOf(0f, ws.sum() + ch.size * 6f - (cx1 - cx0)))
+        chipOff += (target - chipOff) * 0.35f; if (kotlin.math.abs(target - chipOff) > 0.5f) postInvalidateOnAnimation() else chipOff = target
+        c.save()
+        var x = cx0 - chipOff
+        ch.forEachIndexed { i, tl ->
+            val w = ws[i]; val on = i == sel
+            if (x >= cx0 - 1f && x + w <= cx1 + 1f) {   // só chips inteiros: nada cortado nos cantos
+                if (on) { ui.round(c, x, rowY + 3f, w, rowH - 6f, 17f, teal); glowBorder(c, x - 2f, rowY + 1f, w + 4f, rowH - 2f, 19f, 2f) }
+                val lbl = chipLabel(tl)
+                ui.txt(c, lbl, x + 15f, rowY + 26f, 14f, if (on) 0xFF101216.toInt() else Pal.text, weight = 700)
+                ui.txt(c, if (tl.id == "store") "" else "${app.list(tl.id).size}", x + 21f + ui.width(lbl, 14f, 700), rowY + 26f, 11f, if (on) 0xCC101216.toInt() else soft, weight = 700)
+                val hx = maxOf(x, cx0); val hw = minOf(x + w, cx1) - hx
+                if (hw > 0) hit(hx, rowY, hw, rowH) { app.pickChip(tl.id) }
+            }
+            x += w + 6f
+        }
+        c.restore()
+        // botões quadrados: Opções (três pontos) e Loja (carrinho)
+        val bs = rowH + 8f
+        squareBtn(c, 584f, rowY - 4f, bs) { x0, y0 -> symbol("opt", ui.s(32f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(x0 + bs / 2) - bm.width / 2f, ui.s(y0 + bs / 2) - bm.height / 2f, logoPaint) } }
+        hit(584f, rowY - 4f, bs, bs) { app.mode = App.Mode.OPTIONS; app.oi = 0; app.redraw() }
+        if (false) squareBtn(c, 584f, rowY - 4f, bs) { x0, y0 -> symbol("store", ui.s(30f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(x0 + bs / 2) - bm.width / 2f, ui.s(y0 + bs / 2) - bm.height / 2f, logoPaint) } }
+
+        // ---- linha do sistema escolhido: nome, jogos e quando jogou o jogo escolhido ----
+        if (t.id == "store") {
+            // chamada da loja dentro do Hub
+            val cw = 420f; val cx = 320f - cw / 2; val cy = 190f
+            ui.round(c, cx, cy, cw, 210f, 24f, glass); glowBorder(c, cx, cy, cw, 210f, 24f, 2f)
+            symbol("store", ui.s(72f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(320f) - bm.width / 2f, ui.s(cy + 64f) - bm.height / 2f, logoPaint) }
+            ui.txt(c, "Loja de jogos grátis", 320f, cy + 132f, 22f, Pal.text, align = Paint.Align.CENTER, weight = 900)
+            ui.txt(c, "2 Telas · Ports de PC · Homebrew, com fotos", 320f, cy + 156f, 12f, soft, align = Paint.Align.CENTER, weight = 600)
+            val bw = 150f
+            ui.round(c, 320f - bw / 2, cy + 170f, bw, 30f, 15f, teal)
+            ui.txt(c, "A  Abrir a loja", 320f, cy + 190f, 13f, 0xFF101216.toInt(), align = Paint.Align.CENTER, weight = 900)
+            hit(cx, cy, cw, 210f) { app.openStore() }
+        } else if (t.id == "apps") {
+            val cw = 420f; val cx = 320f - cw / 2; val cy = 190f
+            ui.round(c, cx, cy, cw, 210f, 24f, glass); glowBorder(c, cx, cy, cw, 210f, 24f, 2f)
+            listOf("web", "music", "chat").forEachIndexed { i, id -> PixelIcons.sized(id, ui.s(56f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(320f + (i - 1) * 80f) - bm.width / 2f, ui.s(cy + 60f) - bm.height / 2f, logoPaint) } }
+            ui.txt(c, "Apps do ZallOS", 320f, cy + 132f, 22f, Pal.text, align = Paint.Align.CENTER, weight = 900)
+            ui.txt(c, "ZallWeb · ZallMusic · Comunidade", 320f, cy + 156f, 12f, soft, align = Paint.Align.CENTER, weight = 600)
+            val bw = 150f
+            ui.round(c, 320f - bw / 2, cy + 170f, bw, 30f, 15f, teal)
+            ui.txt(c, "A  Abrir", 320f, cy + 190f, 13f, 0xFF101216.toInt(), align = Paint.Align.CENTER, weight = 900)
+            hit(cx, cy, cw, 210f) { app.openApps() }
+        } else if (games.isEmpty()) ui.txt(c, if (t.id == "fav") "Aperte Y num jogo para favoritar" else "Nada aqui ainda", 320f, 300f, 16f, soft, align = Paint.Align.CENTER)
+        else if (g != null) {
+            val last = app.store.lastPlayed(g.key)
+            val tag = (if (last <= 0) "nunca jogado" else "jogado " + ui.ago(last)) + if (app.store.isFav(g.key)) "  ★" else ""
+            val tw = ui.width(tag, 11f) + 22f
+            ui.round(c, 618f - tw, 126f, tw, 24f, 12f, glass); ui.border(c, 618f - tw, 126f, tw, 24f, 12f, glassHi, 1f)
+            ui.txt(c, tag, 618f - tw + 11f, 142f, 11f, Pal.text, weight = 800)
+        }
+
+
+        // capas lado a lado: a escolhida maior, na esquerda
+        if (games.isEmpty()) return
+        val tid = t.id
+        if (hubPos < 0f || tid != hubTile || kotlin.math.abs(app.gi - hubPos) > 8f) { hubPos = app.gi.toFloat(); hubTile = tid }
+        hubPos += (app.gi - hubPos) * 0.3f
+        if (kotlin.math.abs(app.gi - hubPos) < 0.01f) hubPos = app.gi.toFloat() else postInvalidateOnAnimation()
+        if (app.store.hubCar) hubCarousel(c, games) else {
+        val bigW = 222f; val bigH = 296f; val smW = 158f; val smH = 210f; val gap = 14f; val base = 466f
+        // pulinho ao trocar de jogo
+        if (app.gi != hubSelGi) { hubSelGi = app.gi; hubSelAt = System.currentTimeMillis() }
+        val pt = ((System.currentTimeMillis() - hubSelAt) / 260f).coerceIn(0f, 1f)
+        val pop = 1f + 0.07f * kotlin.math.sin(pt * Math.PI.toFloat()) * (1f - pt * .4f)
+        val first = maxOf(0, (hubPos - 1.2f).toInt()); val lastI = minOf(games.size - 1, (hubPos + 6f).toInt())
+        for (i in first..lastI) {
+            val d = i - hubPos
+            val k = (1f - kotlin.math.abs(d)).coerceIn(0f, 1f)          // 1 = escolhida
+            val w = (smW + (bigW - smW) * k) * (if (i == app.gi) pop else 1f); val h = (smH + (bigH - smH) * k) * (if (i == app.gi) pop else 1f)
+            val x = 24f + (if (d <= 0) d * (smW + gap) else d * (smW + gap) + (bigW - smW) * (1f - k).coerceAtMost(1f) * 0f + (bigW - smW) * minOf(1f, d))
+            if (x > 640f || x + w < 0f) continue
+            val r = coverIn(c, games[i], x, base - h, w, h)
+            if (i == app.gi) glowBorder(c, r.left - 4f, r.top - 4f, r.width() + 8f, r.height() + 8f, 11f)
+            else dim(c, r, 0x55)
+            hit(r.left, r.top, r.width(), r.height()) { app.tapGame(i) }
+        }
+        }
+        hubFooter(c, games, t, ch, sel)
+    }
+
+    private fun hubFooter(c: Canvas, games: List<Game>, t: App.Tile, ch: List<App.Tile>, sel: Int) {
+        // dica dos botões
+        ui.txt(c, "A Jogar · ↑↓ ou L/R Sistema · X Conquistas · Y Favorito · START Ajustes", 320f, 477f, 10f, soft, align = Paint.Align.CENTER, bold = false)
+        // logos e capas dos próximos já vão carregando
+        for (dd in intArrayOf(1, 2)) games.getOrNull(app.gi + dd)?.takeIf { it.pkg == null }?.let { Art.media(it, Scraper.Kind.COVER, (250 * ui.u).toInt()) }
+        // parado: prepara em segundo plano as primeiras capas dos sistemas vizinhos (trocar de chip fica instantâneo)
+        if (!app.moving()) {
+            if (hubWarmAt == 0L) { hubWarmAt = System.currentTimeMillis(); postInvalidateDelayed(650) }
+            else if (System.currentTimeMillis() - hubWarmAt >= 600 && hubWarmed != t.id) {
+                hubWarmed = t.id
+                for (d in intArrayOf(1, -1)) ch.getOrNull((sel + d + ch.size) % ch.size)?.let { Art.warm(app.list(it.id)) }
+            }
+        } else { hubWarmAt = 0L; hubWarmed = "" }
+    }
+
+    /** Hub em carrossel: a capa escolhida grande no meio, as vizinhas menores e mais escuras dos dois lados */
+    private fun hubCarousel(c: Canvas, games: List<Game>) {
+        val cyBase = 470f; val bigW = 150f; val bigH = 190f; val step = 112f
+        val near = games.indices.filter { kotlin.math.abs(it - hubPos) <= 3.3f }.sortedByDescending { kotlin.math.abs(it - hubPos) }
+        for (i in near) {
+            val d = i - hubPos; val ad = kotlin.math.abs(d)
+            val k = 1f / (1f + ad * 0.32f)
+            val w = bigW * k; val h = bigH * k
+            val cx = 320f + d * step * (1f - 0.08f * minOf(ad, 3f))
+            val r = coverIn(c, games[i], cx - w / 2, cyBase - h, w, h)
+            if (i == app.gi) ui.border(c, r.left - 3f, r.top - 3f, r.width() + 6f, r.height() + 6f, 9f, teal, 3.5f)
+            else dim(c, r, (minOf(ad, 3f) * 50 + 40).toInt())
+            hit(r.left, r.top, r.width(), r.height()) { app.tapGame(i) }
+        }
+    }
+
+    /** capa no formato de verdade (sem cortar): cabe dentro da caixa, encostada embaixo e centralizada */
+    private fun coverIn(c: Canvas, g: Game, x: Float, y: Float, w: Float, h: Float): android.graphics.RectF {
+        val cover = if (g.pkg != null) Art.appIcon(context, g.pkg) else Art.media(g, Scraper.Kind.COVER, (250 * ui.u).toInt())
+        if (cover == null) {
+            ui.round(c, x, y, w, h, 8f, Catalog.sys(g.sys)?.color ?: 0xFF2E3440.toInt())
+            ui.wrapUp(c, g.title, x + 8f, y + h - 12f, 12f, Color.WHITE, w - 16f, 14f, lines = 3)
+            return android.graphics.RectF(x, y, x + w, y + h)
+        }
+        val k = minOf(w / cover.width, h / cover.height)
+        val cw = cover.width * k; val ch = cover.height * k
+        val cx = x + (w - cw) / 2; val cy = y + h - ch
+        ui.bitmap(c, cover, cx, cy, cw, ch, 6f)
+        return android.graphics.RectF(cx, cy, cx + cw, cy + ch)
+    }
+    private fun dim(c: Canvas, r: android.graphics.RectF, a: Int) { ui.fill.color = (a.coerceIn(0, 255) shl 24); c.drawRoundRect(android.graphics.RectF(ui.s(r.left), ui.s(r.top), ui.s(r.right), ui.s(r.bottom)), ui.s(6f), ui.s(6f), ui.fill) }
+    private var hubSelGi = -1; private var hubSelAt = 0L
+    /** contorno animado na cor de destaque: um brilho branco corre em volta e uma aura pulsa por fora */
+    private fun glowBorder(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, width: Float = 3.5f) {
+        val now = System.currentTimeMillis()
+        val pulse = 0.5f + 0.5f * kotlin.math.sin(now / 420.0).toFloat()
+        ui.border(c, x - 3f, y - 3f, w + 6f, h + 6f, rad + 3f, ((0x30 + (0x40 * pulse).toInt()) shl 24) or (Pal.accent and 0xFFFFFF), 4f)
+        val cx = ui.s(x + w / 2); val cy = ui.s(y + h / 2)
+        val sweep = android.graphics.SweepGradient(cx, cy, intArrayOf(Pal.accent, Pal.accent, 0xFFFFFFFF.toInt(), Pal.accent, Pal.accent), floatArrayOf(0f, .42f, .5f, .58f, 1f))
+        val m = android.graphics.Matrix(); m.setRotate((now % 2400L) * 360f / 2400f, cx, cy); sweep.setLocalMatrix(m)
+        ui.stroke.shader = sweep; ui.stroke.color = -0x1000000
+        ui.border(c, x, y, w, h, rad, -0x1000000, width)
+        ui.stroke.shader = null
+        if (!app.moving()) postInvalidateDelayed(33) else postInvalidateOnAnimation()
+    }
+
+    private fun squareBtn(c: Canvas, x: Float, y: Float, s: Float, icon: (Float, Float) -> Unit) {
+        ui.round(c, x, y, s, s, 12f, glass); ui.border(c, x, y, s, s, 12f, glassHi, 1f); icon(x, y)
+    }
+
+    private fun chipLabel(t: App.Tile) = when { t.id == "md" -> "Mega Drive"; t.id == "store" -> "Loja"; Catalog.sys(t.id) != null -> t.short; else -> t.name }
+
+    /** barra de cima das outras telas no visual novo: logo à esquerda e uma pílula de vidro com Wi‑Fi, bateria e hora */
+    private fun miniStatus(c: Canvas) {
+        ui.zallMark(c, 14f, 22f, 16f)
+        val now = System.currentTimeMillis()
+        if (now - statusAt > 20_000) { statusAt = now; batt = app.act.battery(); wifi = app.act.wifiLevel(); postInvalidateDelayed(20_000) }
+        val time = clock.format(Date()); val (lvl, chg) = batt
+        val pw = 132f; val px = 632f - pw; val py = 4f; val ph = 26f
+        ui.round(c, px, py, pw, ph, 13f, glass); ui.border(c, px, py, pw, ph, 13f, glassHi, 1f)
+        ui.txt(c, time, 620f, 22f, 13f, Pal.text, align = Paint.Align.RIGHT, weight = 900)
+        var x = 620f - ui.width(time, 13f, 900) - 10f
+        if (lvl >= 0) {
+            val lbl = "$lvl%"; ui.txt(c, lbl, x, 21f, 10f, Pal.text, align = Paint.Align.RIGHT, weight = 800)
+            x -= ui.width(lbl, 10f, 800) + 5f
+            val bw = 17f; val bx = x - bw
+            ui.border(c, bx, 11f, bw, 11f, 3f, Pal.text, 1.3f); ui.round(c, bx + bw, 14f, 2f, 5f, 1f, Pal.text)
+            ui.round(c, bx + 2f, 13f, (bw - 4f) * lvl / 100f, 7f, 1.5f, if (chg) 0xFF21B573.toInt() else if (lvl <= 15) 0xFFE04848.toInt() else Pal.text)
+            x = bx - 10f
+        }
+        val cx = x - 5f; val cy = 22f
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; strokeWidth = ui.s(1.8f) }
+        for (i in 1..3) { p.color = if (wifi >= i) Pal.text else 0x55FFFFFF; val r = 3f * i
+            c.drawArc(android.graphics.RectF(ui.s(cx - r), ui.s(cy - r), ui.s(cx + r), ui.s(cy + r)), 225f, 90f, false, p) }
+        hit(px, 0f, pw, 30f) { app.act.openWifi() }
+    }
+
+    private fun hubStatus(c: Canvas) {
+        val now = System.currentTimeMillis()
+        if (now - statusAt > 20_000) { statusAt = now; batt = app.act.battery(); wifi = app.act.wifiLevel(); postInvalidateDelayed(20_000) }
+        val time = clock.format(Date())
+        val (lvl, chg) = batt
+        val pw = 150f; val px = 624f - pw
+        ui.round(c, px, 10f, pw, 46f, 23f, glass); ui.border(c, px, 10f, pw, 46f, 23f, glassHi, 1f)
+        ui.txt(c, time, 612f, 39f, 15f, Pal.text, align = Paint.Align.RIGHT, weight = 900)
+        var x = 612f - ui.width(time, 15f, 900) - 12f
+        if (lvl >= 0) {
+            val lbl = "$lvl%"; ui.txt(c, lbl, x, 38f, 11f, Pal.text, align = Paint.Align.RIGHT, weight = 800)
+            x -= ui.width(lbl, 11f, 800) + 6f
+            val bw = 20f; val bx = x - bw
+            ui.border(c, bx, 26f, bw, 13f, 3.5f, Pal.text, 1.5f); ui.round(c, bx + bw, 29.5f, 2.5f, 6f, 1f, Pal.text)
+            ui.round(c, bx + 2.5f, 28.5f, (bw - 5f) * lvl / 100f, 8f, 2f, if (chg) 0xFF21B573.toInt() else if (lvl <= 15) 0xFFE04848.toInt() else Pal.text)
+            if (chg) bolt(c, bx + bw / 2, 32.5f)
+            x = bx - 12f
+        }
+        val cx = x - 6f; val cy = 39f
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; strokeWidth = ui.s(2f) }
+        for (i in 1..3) { p.color = if (wifi >= i) Pal.text else 0x55FFFFFF; val r = 3.6f * i
+            c.drawArc(android.graphics.RectF(ui.s(cx - r), ui.s(cy - r), ui.s(cx + r), ui.s(cy + r)), 225f, 90f, false, p) }
+        hit(px, 10f, pw, 46f) { app.act.openWifi() }
+    }
+
     private fun options(c: Canvas) {
         header(c, "Opções", "L/R troca de aba", 0xFF6B7585.toInt(), "opt")
         // abas por assunto
@@ -465,6 +810,8 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         }
         rows(c, app.options(), app.oi, top = 124f, draw = { o, x, y, _ ->
             ui.txt(c, o.label, x + 16f, y + 36f, 15f, Pal.text, maxW = 300f)
+            if (o.label == "Cor de destaque") Pal.tints.forEachIndexed { k, tn -> val dx = x + 250f + k * 22f
+                ui.round(c, dx, y + 21f, 16f, 16f, 8f, if (Pal.dark) tn.second else tn.third); if (k == Pal.tint) ui.border(c, dx - 3f, y + 18f, 22f, 22f, 11f, Pal.text, 2f) }
             ui.txt(c, o.value, x + 592f, y + 36f, 13f, if (o.value.startsWith("✓")) 0xFF21A35E.toInt() else Pal.muted, maxW = 280f, align = Paint.Align.RIGHT)
         }, tap = app::tapOption)
     }
@@ -548,7 +895,9 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         header(c, "Configurações", g?.title ?: s?.name ?: "", s?.let { app.store.sysColor(it.id, it.color) }, s?.id)
         val col = s?.let { app.store.sysColor(it.id, it.color) } ?: 0
         rows(c, app.cfgItems(), app.ci, draw = { o, x, y, _ ->
-            ui.txt(c, o.label, x + 16f, y + 36f, 15f, Pal.text, maxW = 330f)
+            val danger = o.label.startsWith("Desinstalar")
+            if (danger) ui.round(c, x, y, 608f, 58f, 16f, if (Pal.dark) 0x40E04A4A else 0x26E04A4A)   // vermelho leve: ação que apaga
+            ui.txt(c, o.label, x + 16f, y + 36f, 15f, if (danger) (if (Pal.dark) 0xFFFF9A9A.toInt() else 0xFFC0392B.toInt()) else Pal.text, maxW = 330f)
             if (o.value == "‹ ● ›") {   // amostra da cor
                 ui.txt(c, "‹", x + 540f, y + 36f, 15f, Pal.muted); ui.txt(c, "›", x + 584f, y + 36f, 15f, Pal.muted)
                 ui.round(c, x + 554f, y + 15f, 26f, 26f, 13f, col)
@@ -557,26 +906,334 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     }
 
     private fun emus(c: Canvas) {
-        header(c, "Instalar emuladores", "fontes oficiais", 0xFF6B7585.toInt(), "opt")
+        header(c, "Emuladores", "instalar · abrir · desinstalar", 0xFF6B7585.toInt(), "opt")
         rows(c, app.emuRows(), app.ei, draw = { r, x, y, _ ->
             ui.txt(c, r.emu.name, x + 16f, y + 26f, 15f, Pal.text, maxW = 330f)
-            ui.txt(c, r.systems + " · " + r.emu.install!!.github, x + 16f, y + 46f, 11f, Pal.muted, maxW = 400f, bold = false)
+            ui.txt(c, r.systems + (r.emu.install?.github?.let { " · $it" } ?: ""), x + 16f, y + 46f, 11f, Pal.muted, maxW = 400f, bold = false)
             val ok = r.pkg != null
             ui.txt(c, if (ok) "✓ instalado" else "Baixar ›", x + 592f, y + 36f, 13f, if (ok) 0xFF21A35E.toInt() else Pal.accent, align = Paint.Align.RIGHT)
         }, tap = app::tapEmu)
     }
 
-    private fun store(c: Canvas) {
-        header(c, "Loja de ports", "F-Droid · jogos livres", 0xFF20A4B8.toInt(), null)
-        rows(c, Ports.list, app.pi, rowH = 62f, draw = { p, x, y, _ ->
-            ui.round(c, x + 12f, y + 11f, 40f, 40f, 12f, p.color)
-            ui.txt(c, p.name.take(1), x + 32f, y + 39f, 20f, android.graphics.Color.WHITE, align = Paint.Align.CENTER, weight = 900)
-            ui.txt(c, p.name, x + 64f, y + 27f, 15f, Pal.text, maxW = 380f)
-            ui.txt(c, p.genre + " · " + p.desc, x + 64f, y + 47f, 11f, Pal.muted, maxW = 420f, bold = false)
-            val ok = Ports.installed(context, p.pkg)
-            ui.txt(c, if (ok) "Jogar ›" else "Baixar ›", x + 592f, y + 38f, 13f, if (ok) 0xFF21A35E.toInt() else Pal.accent, align = Paint.Align.RIGHT)
-        }, tap = app::tapPort)
+    /** fundo escuro com manchas de cor, como no Hub (Loja e Conquistas) */
+    private fun darkBg(c: Canvas) {
+        c.drawColor(0xFF121118.toInt())
+        ui.fill.shader = android.graphics.RadialGradient(ui.s(90f), ui.s(420f), ui.s(300f), 0x553A2A66, 0x00000000, android.graphics.Shader.TileMode.CLAMP); ui.fill.color = -0x1000000
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ui.fill)
+        ui.fill.shader = android.graphics.RadialGradient(ui.s(560f), ui.s(40f), ui.s(300f), 0x44173A3A, 0x00000000, android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ui.fill); ui.fill.shader = null
     }
+
+    /** abas em chips numa barra de vidro, com ícone pixel e contagem */
+    private fun tabBar(c: Canvas, labels: List<String>, icons: List<String?>, counts: List<String>, sel: Int, pick: (Int) -> Unit) {
+        val rowY = 40f; val rowH = 40f
+        ui.round(c, 16f, rowY - 4f, 608f, rowH + 8f, 24f, glass); ui.border(c, 16f, rowY - 4f, 608f, rowH + 8f, 24f, glassHi, 1f)
+        val tw = (600f - 8f) / labels.size
+        labels.forEachIndexed { i, label ->
+            val x = 20f + 4f + i * tw; val on = i == sel
+            if (on) { ui.round(c, x, rowY + 2f, tw - 8f, rowH - 4f, 18f, teal); glowBorder(c, x - 2f, rowY, tw - 4f, rowH, 20f, 2f) }
+            val n = counts.getOrElse(i) { "" }; val ic = icons.getOrNull(i)
+            val lw = ui.width(label, 14f, 800) + (if (ic != null) 26f else 0f) + (if (n.isEmpty()) 0f else ui.width(n, 11f, 700) + 6f)
+            val lx = x + (tw - 8f - lw) / 2
+            if (ic != null) PixelIcons.sized(ic, ui.s(22f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(lx + 10f) - bm.width / 2f, ui.s(rowY + rowH / 2) - bm.height / 2f, logoPaint) }
+            val tx = lx + (if (ic != null) 26f else 0f)
+            ui.txt(c, label, tx, rowY + 26f, 14f, if (on) 0xFF101216.toInt() else Pal.text, weight = 800)
+            if (n.isNotEmpty()) ui.txt(c, n, tx + 6f + ui.width(label, 14f, 800), rowY + 26f, 11f, if (on) 0xCC101216.toInt() else soft, weight = 700)
+            hit(x, rowY, tw - 8f, rowH) { pick(i) }
+        }
+    }
+
+    // ---------------- Apps ----------------
+    private val appInfo = mapOf(
+        "web" to Triple("ZallWeb", "Navegador com cursor no controle", 0xFF2F8CFF.toInt()),
+        "music" to Triple("ZallMusic", "Suas músicas: MP3, M4A, FLAC…", 0xFFFF5C9E.toInt()),
+        "files" to Triple("ZallArquivos", "Pastas, copiar e mandar jogos pelo PC", 0xFFFFB800.toInt()),
+        "chat" to Triple("Comunidade", "Converse por idioma com quem usa o ZallOS", 0xFF21B573.toInt()))
+
+    /** ZallArquivos: dois painéis com as setas de copiar e mover no meio */
+    private fun filesScreen(c: Canvas) {
+        darkBg(c)
+        val H = height / ui.u
+        val top = 52f; val pw = 262f; val mid = 84f; val xs = floatArrayOf(16f, 16f + pw + mid)
+        for (s in 0..1) {
+            val x = xs[s]; val on = s == app.side
+            val d = app.fdir[s]; val items = app.fileItems(s); val list = app.fileList(s)
+            ui.round(c, x, top, pw, 42f, 14f, if (on) Pal.accent else Pal.glass); if (!on) ui.border(c, x, top, pw, 42f, 14f, Pal.edge, 1f)
+            PixelIcons.sized(if (d == null) "all" else "files", ui.s(24f).toInt())?.let { b -> c.drawBitmap(b, ui.s(x + 10f), ui.s(top + 9f), logoPaint) }
+            ui.txt(c, d?.name ?: "Início", x + 42f, top + 27f, 14f, if (on) Color.WHITE else Pal.text, maxW = pw - 100f, weight = 900)
+            if (items.isNotEmpty()) ui.txt(c, "${app.fidx[s] + 1}/${items.size}", x + pw - 10f, top + 27f, 11f, if (on) 0xDDFFFFFF.toInt() else Pal.muted, align = Paint.Align.RIGHT, weight = 800)
+            hit(x, top, pw, 42f) { app.side = s; app.redraw() }
+            val rowH = 40f; val y0 = top + 52f; val vis = ((H - 66f - y0) / rowH).toInt().coerceAtLeast(1)
+            val sel = app.fidx[s]; val first = (sel - vis / 2).coerceIn(0, maxOf(0, items.size - vis))
+            if (items.isEmpty()) ui.txt(c, "Pasta vazia", x + pw / 2, y0 + 40f, 13f, Pal.muted, align = Paint.Align.CENTER, weight = 700)
+            for (i in first until minOf(items.size, first + vis)) {
+                val o = items[i]; val y = y0 + (i - first) * rowH
+                if (i == sel) {
+                    ui.round(c, x, y, pw, rowH - 4f, 10f, if (on) (Pal.accent and 0x00FFFFFF) or 0x40000000 else if (Pal.dark) 0x18FFFFFF else 0x14000000)
+                    if (on) ui.border(c, x, y, pw, rowH - 4f, 10f, Pal.accent, 2f)
+                }
+                val f = list.getOrNull(i)
+                val ic = when { d == null -> if (o.label.startsWith("Cartão")) "gba" else if (o.label.startsWith("Pasta")) "dual" else "all"; f?.isDirectory == true -> "files"; else -> fileIcon(f) }
+                PixelIcons.sized(ic, ui.s(22f).toInt())?.let { b -> c.drawBitmap(b, ui.s(x + 8f), ui.s(y + 7f), logoPaint) }
+                ui.txt(c, o.label, x + 38f, y + 17f, 12.5f, Pal.text, maxW = pw - 46f, weight = 700)
+                ui.txt(c, o.value, x + 38f, y + 31f, 10f, Pal.muted, maxW = pw - 46f, weight = 600)
+                hit(x, y, pw, rowH - 4f) { if (app.side == s && app.fidx[s] == i) app.confirm() else { app.side = s; app.fidx[s] = i }; app.redraw() }
+            }
+        }
+        // setas no meio: copiar e mover para a direita e para a esquerda
+        val bx = 16f + pw + 10f; val bw = mid - 20f
+        val btns = listOf(Triple("→", "copiar", 1 to false), Triple("→", "mover", 1 to true), Triple("←", "copiar", 0 to false), Triple("←", "mover", 0 to true))
+        btns.forEachIndexed { i, (arrow, label, act) ->
+            val by = 108f + i * 70f + (if (i >= 2) 12f else 0f)
+            val towardActive = act.first != app.side
+            val col = if (act.second) 0xFFFF8A3D.toInt() else 0xFF21B573.toInt()
+            ui.round(c, bx, by, bw, 60f, 14f, if (towardActive) (col and 0x00FFFFFF) or 0x55000000 else if (Pal.dark) 0x14FFFFFF else 0x10000000)
+            ui.border(c, bx, by, bw, 60f, 14f, if (towardActive) col else Pal.edge, if (towardActive) 2f else 1f)
+            ui.txt(c, arrow, bx + bw / 2, by + 30f, 26f, if (towardActive) Color.WHITE else Pal.muted, align = Paint.Align.CENTER, weight = 900)
+            ui.txt(c, label, bx + bw / 2, by + 49f, 10f, if (towardActive) Color.WHITE else Pal.muted, align = Paint.Align.CENTER, weight = 800)
+            hit(bx, by, bw, 60f) { app.transfer(move = act.second, toSide = act.first); app.redraw() }
+        }
+        app.fileBusy?.let { msg ->
+            val w = minOf(560f, ui.width(msg, 14f, 800) + 40f)
+            ui.round(c, 320f - w / 2, H / 2 - 26f, w, 52f, 16f, 0xEE15171C.toInt()); ui.border(c, 320f - w / 2, H / 2 - 26f, w, 52f, 16f, Pal.accent, 2f)
+            ui.txt(c, msg, 320f, H / 2 + 5f, 14f, Color.WHITE, align = Paint.Align.CENTER, maxW = w - 30f, weight = 800)
+            postInvalidateDelayed(300)
+        }
+    }
+
+    private fun fileIcon(f: java.io.File?): String {
+        val e = f?.extension?.lowercase() ?: return "all"
+        if (e !in setOf("zip", "7z", "rar")) Catalog.systems.firstOrNull { e in it.exts }?.let { return it.id }
+        return when (e) { "mp3", "m4a", "ogg", "flac", "wav" -> "music"; "apk" -> "apps"; "png", "jpg", "jpeg", "webp" -> "snes"; "zip", "7z", "rar" -> "all"; else -> "all" }
+    }
+
+    private fun appsScreen(c: Canvas) {
+        darkBg(c)
+        header(c, "Apps", "", 0xFF7B5CFF.toInt(), "apps")
+        val na = app.apps.size; val gap = 12f; val cw = minOf(184f, (600f - gap * (na - 1)) / na); val x0 = 320f - (cw * na + gap * (na - 1)) / 2; val y = 120f; val ch = 270f
+        app.apps.forEachIndexed { i, id ->
+            val (name, sub, col) = appInfo[id]!!
+            val on = i == app.ai; val x = x0 + i * (cw + gap)
+            val lift = if (on) -6f else 0f
+            ui.fill.color = -0x1000000
+            ui.fill.shader = android.graphics.LinearGradient(0f, ui.s(y + lift), 0f, ui.s(y + lift + ch), StoreArt.mix(col, 0xFF000000.toInt(), if (on) 0.25f else 0.55f), StoreArt.mix(col, 0xFF000000.toInt(), if (on) 0.65f else 0.8f), android.graphics.Shader.TileMode.CLAMP)
+            c.drawRoundRect(ui.rect(x, y + lift, cw, ch), ui.s(22f), ui.s(22f), ui.fill); ui.fill.shader = null
+            if (on) glowBorder(c, x, y + lift, cw, ch, 22f, 3f)
+            PixelIcons.sized(id, ui.s(if (on) 96f else 80f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(x + cw / 2) - bm.width / 2f, ui.s(y + lift + 96f) - bm.height / 2f, logoPaint) }
+            ui.txt(c, name, x + cw / 2, y + lift + 190f, 20f, Color.WHITE, align = Paint.Align.CENTER, weight = 900)
+            ui.wrapDown(c, sub, x + 14f, y + lift + 214f, 11f, 0xCCFFFFFF.toInt(), cw - 28f, 15f, 600, 3)
+            if (id == "music" && ZallMusic.active) ui.txt(c, if (ZallMusic.isPlaying) "♫ tocando" else "❚❚ pausado", x + cw / 2, y + lift + 30f, 11f, Color.WHITE, align = Paint.Align.CENTER, weight = 800)
+            hit(x, y, cw, ch) { app.tapApp(i) }
+        }
+    }
+
+    private fun musicScreen(c: Canvas) {
+        darkBg(c)
+        val ts = ZallMusic.tracks
+        tabBar(c, app.musicTabs, listOf("music", "lib", "chat"), listOf(ts?.size?.toString() ?: "", ZallMusic.playlists().size.takeIf { it > 0 }?.toString() ?: "", ""), app.musicTab) { app.pickMusicTab(it) }
+        if (ts.isNullOrEmpty()) {
+            val msg = if (ts == null || ZallMusic.scanning) "Procurando suas músicas…" else "Nenhuma música encontrada.\nCopie seus MP3 para a pasta Music (ou ZallOS/Music) do cartão."
+            msg.split("\n").forEachIndexed { i, l -> ui.txt(c, l, 320f, 230f + i * 24f, if (i == 0) 16f else 12f, soft, align = Paint.Align.CENTER, maxW = 580f, weight = 700) }
+            if (ZallMusic.scanning) postInvalidateDelayed(400)
+            return
+        }
+        var y0 = 96f
+        app.musicOpen?.let { o ->   // dentro de uma playlist ou artista
+            ui.txt(c, "‹  " + o, 24f, y0 + 16f, 14f, 0xFFFF8CC0.toInt(), maxW = 500f, weight = 900)
+            hit(16f, y0, 300f, 24f) { app.back(); app.redraw() }
+            y0 += 28f
+        }
+        val list = app.musicRows()
+        if (list.isEmpty()) { ui.txt(c, if (app.musicTab == 1) "Playlist vazia · na aba Todas, X adiciona músicas" else "Nada aqui", 320f, 260f, 13f, soft, align = Paint.Align.CENTER, weight = 700); return }
+        val rowH = 42f; val vis = ((420f - y0) / (rowH + 4f)).toInt()
+        val first = (app.mui - vis / 2).coerceIn(0, maxOf(0, list.size - vis))
+        for (i in first until minOf(list.size, first + vis)) {
+            val r = list[i]; val y = y0 + (i - first) * (rowH + 4f); val on = i == app.mui; val now = r.kind == "track" && r.track == ZallMusic.cur
+            ui.round(c, 16f, y, 608f, rowH, 12f, if (on) 0x33FFFFFF else glass)
+            if (on) glowBorder(c, 16f, y, 608f, rowH, 12f, 2.5f)
+            val ic = when (r.kind) { "new" -> "apps"; "pl" -> "lib"; "artist" -> "chat"; else -> "music" }
+            val cov = if (r.kind == "track") ts.getOrNull(r.track)?.let { ZallMusic.cover(it.path) { post { invalidate() } } } else null
+            if (cov != null) ui.bitmap(c, cov, 22f, y + 5f, 32f, 32f, 7f)
+            else { ui.round(c, 22f, y + 5f, 32f, 32f, 7f, if (r.kind == "new") 0x3321B573 else 0x33FF5C9E); PixelIcons.sized(ic, ui.s(24f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(38f) - bm.width / 2f, ui.s(y + 21f) - bm.height / 2f, logoPaint) } }
+            ui.txt(c, (if (r.kind == "new") "+ " else "") + r.title, 66f, y + 19f, 14f, if (now) 0xFFFF8CC0.toInt() else Pal.text, maxW = 450f, weight = 800)
+            ui.txt(c, r.sub, 66f, y + 35f, 11f, soft, maxW = 450f, weight = 600)
+            val right = when { now -> if (ZallMusic.isPlaying) "♫" else "❚❚"; r.kind == "track" -> ZallMusic.time(ts.getOrNull(r.track)?.dur ?: 0L); r.kind == "new" -> ""; else -> "›" }
+            ui.txt(c, right, 610f, y + 27f, 12f, if (now) 0xFFFF8CC0.toInt() else soft, align = Paint.Align.RIGHT, weight = 800)
+            hit(16f, y, 608f, rowH) { app.tapTrack(i) }
+        }
+    }
+
+    private fun chatScreen(c: Canvas) {
+        darkBg(c)
+        tabBar(c, Chat.rooms.map { it.name }, Chat.rooms.map { null }, Chat.rooms.indices.map { i -> Chat.list(i)?.size?.takeIf { it > 0 }?.toString() ?: "" }, app.chatRoom) { app.pickChatRoom(it) }
+        val list = Chat.list(app.chatRoom)
+        if (list.isNullOrEmpty()) {
+            val msg = when { Chat.loading || list == null && Chat.error == null -> "Entrando na sala…"; Chat.error != null -> Chat.error!!; else -> "Ninguém falou nas últimas 12 horas. Aperte A e diga oi!" }
+            ui.txt(c, msg, 320f, 240f, 14f, soft, align = Paint.Align.CENTER, maxW = 580f, weight = 700)
+            hit(16f, 96f, 608f, 300f) { app.chatWrite() }
+            return
+        }
+        // de baixo para cima: a mais nova embaixo; ↑ rola para as antigas
+        var y = 410f
+        val end = list.size - app.chatOff
+        var i = end - 1
+        while (i >= 0 && y > 100f) {
+            val m = list[i]
+            val maxW = 470f
+            val lines = wrapLines(m.text, 13f, maxW - 24f).take(6)
+            val h = 30f + lines.size * 17f
+            val w = maxOf(ui.width(m.nick, 11f, 900) + 70f, lines.maxOf { ui.width(it, 13f, 600) } + 24f).coerceAtMost(maxW)
+            y -= h
+            if (y < 96f) break
+            val x = if (m.mine) 624f - w else 16f
+            ui.round(c, x, y, w, h - 6f, 14f, if (m.mine) 0x5521B573 else glass)
+            ui.txt(c, m.nick, x + 12f, y + 17f, 11f, if (m.mine) 0xFF7FE0A8.toInt() else 0xFFFFC93C.toInt(), weight = 900)
+            ui.txt(c, Trophies.agoMs(m.time), x + w - 12f, y + 17f, 10f, soft, align = Paint.Align.RIGHT, weight = 600)
+            lines.forEachIndexed { k, l -> ui.txt(c, l, x + 12f, y + 34f + k * 17f, 13f, Pal.text, weight = 600) }
+            i--
+        }
+        hit(16f, 96f, 608f, 320f) { app.chatWrite() }
+    }
+
+    private fun wrapLines(s: String, size: Float, maxW: Float): List<String> {
+        val out = ArrayList<String>(); var cur = ""
+        for (w in s.split(' ')) {
+            val t = if (cur.isEmpty()) w else "$cur $w"
+            if (ui.width(t, size, 600) <= maxW || cur.isEmpty()) cur = t else { out += cur; cur = w }
+        }
+        if (cur.isNotEmpty()) out += cur
+        return out
+    }
+
+    /** Conquistas: as últimas que você ganhou, o progresso por jogo e a biblioteca do RetroAchievements */
+    private fun trophy(c: Canvas) {
+        darkBg(c)
+        tabBar(c, app.trophyTabs, listOf("rec", "lib", "all"), listOf(Trophies.recent?.size?.toString() ?: "", Trophies.games?.size?.toString() ?: "", ""), app.trophyTab) { app.pickTrophyTab(it) }
+        Cheevos.onUpdate = { app.act.runOnUiThread { app.redraw() } }
+        val redraw = { post { invalidate() }; Unit }
+        if (app.trophyTab == 2) {
+            val cw = 440f; val cx = 320f - cw / 2; val cy = 130f
+            ui.round(c, cx, cy, cw, 220f, 24f, glass); glowBorder(c, cx, cy, cw, 220f, 24f, 2f)
+            symbol("lib", ui.s(72f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(320f) - bm.width / 2f, ui.s(cy + 64f) - bm.height / 2f, logoPaint) }
+            ui.txt(c, "Biblioteca do RetroAchievements", 320f, cy + 134f, 20f, Pal.text, align = Paint.Align.CENTER, weight = 900)
+            ui.txt(c, "Todos os jogos com conquistas · quais você tem · versões e traduções PT-BR", 320f, cy + 158f, 11f, soft, align = Paint.Align.CENTER, maxW = cw - 30f, weight = 600)
+            val bw = 190f; ui.round(c, 320f - bw / 2, cy + 176f, bw, 30f, 15f, teal)
+            ui.txt(c, "A  Abrir a biblioteca", 320f, cy + 196f, 13f, 0xFF101216.toInt(), align = Paint.Align.CENTER, weight = 900)
+            hit(cx, cy, cw, 220f) { app.openLibrary(free = false); app.redraw() }
+            return
+        }
+        val list0 = if (app.trophyTab == 0) Trophies.recent else Trophies.games
+        if (list0.isNullOrEmpty()) {
+            val msg = when { !Cheevos.connected(app.store) -> "Conecte o RetroAchievements em Opções › Conta"; Trophies.loading -> "Buscando suas conquistas…"
+                Trophies.error != null -> Trophies.error!!; else -> if (app.trophyTab == 0) "Nenhuma conquista ganha no último ano" else "Nenhum jogo com progresso ainda" }
+            ui.txt(c, msg, 320f, 240f, 14f, soft, align = Paint.Align.CENTER, maxW = 580f, weight = 700)
+            if (Trophies.loading) postInvalidateDelayed(300)
+            return
+        }
+        if (app.trophyTab == 0) {
+            val rec = Trophies.recent!!
+            val rowH = 54f; val y0 = 96f; val vis = 6
+            val first = (app.ti - 2).coerceIn(0, maxOf(0, rec.size - vis))
+            for (i in first until minOf(rec.size, first + vis)) {
+                val r = rec[i]; val y = y0 + (i - first) * (rowH + 4f); val on = i == app.ti
+                ui.round(c, 16f, y, 608f, rowH, 14f, if (on) 0x33FFFFFF else glass)
+                if (on) glowBorder(c, 16f, y, 608f, rowH, 14f, 2.5f)
+                val b = Cheevos.badge(r.badge, true)
+                if (b != null) ui.bitmap(c, b, 24f, y + 6f, 42f, 42f, 8f) else ui.round(c, 24f, y + 6f, 42f, 42f, 8f, 0x22FFFFFF)
+                ui.txt(c, r.title, 78f, y + 24f, 14f, Pal.text, maxW = 400f, weight = 800)
+                ui.txt(c, r.game + " · " + r.console, 78f, y + 42f, 11f, soft, maxW = 400f, weight = 600)
+                val pts = "+${r.points}"
+                val pw = ui.width(pts, 12f, 900) + 18f
+                ui.round(c, 610f - pw, y + 10f, pw, 22f, 11f, if (r.hardcore) 0xFFE5A50A.toInt() else Pal.accent)
+                ui.txt(c, pts, 610f - pw / 2, y + 25f, 12f, 0xFF101216.toInt(), align = Paint.Align.CENTER, weight = 900)
+                ui.txt(c, Trophies.ago(r.date), 610f, y + 46f, 10f, soft, align = Paint.Align.RIGHT, weight = 600)
+                hit(16f, y, 608f, rowH) { app.tapTrophy(i) }
+            }
+        } else {
+            val gs = Trophies.games!!
+            val gx = 30f; val gy = 104f; val cols = 5; val gap = 14f; val cs = 102f
+            val row = app.ti / cols; val firstRow = maxOf(0, row - 1)
+            c.save(); c.clipRect(0f, ui.s(gy - 8f), width.toFloat(), ui.s(H - 46f))
+            for (i in gs.indices) {
+                val r = i / cols; if (r < firstRow || r > firstRow + 2) continue
+                val x = gx + (i % cols) * (cs + gap); val y = gy + (r - firstRow) * (cs + gap); val g = gs[i]; val on = i == app.ti
+                val ic = Trophies.icon(g.icon)?.let { Art.remote(it, 128, redraw) }
+                if (ic != null) ui.bitmap(c, ic, x, y, cs, cs, 12f) else { ui.round(c, x, y, cs, cs, 12f, 0xFF2A2638.toInt()); ui.wrapUp(c, g.title, x + 8f, y + cs - 30f, 11f, Pal.text, cs - 16f, 13f, 800, 3) }
+                // faixa de progresso embaixo
+                val done = g.got >= g.total
+                ui.round(c, x, y + cs - 22f, cs, 22f, 0f, 0xB0000000.toInt())
+                ui.round(c, x + 6f, y + cs - 8f, cs - 12f, 3f, 1.5f, 0x44FFFFFF)
+                ui.round(c, x + 6f, y + cs - 8f, (cs - 12f) * g.got / g.total, 3f, 1.5f, if (done) 0xFFE5A50A.toInt() else Pal.accent)
+                ui.txt(c, "${g.got}/${g.total}", x + 6f, y + cs - 11f, 10f, Color.WHITE, weight = 800)
+                if (done) ui.txt(c, "★", x + cs - 8f, y + cs - 11f, 11f, 0xFFE5A50A.toInt(), align = Paint.Align.RIGHT, weight = 900)
+                if (!on) dim(c, android.graphics.RectF(x, y, x + cs, y + cs), 0x40) else glowBorder(c, x - 4f, y - 4f, cs + 8f, cs + 8f, 15f)
+                hit(x, maxOf(y, gy - 8f), cs, cs) { app.tapTrophy(i) }
+            }
+            c.restore()
+        }
+        ui.txt(c, "${app.ti + 1} / ${list0.size}", 618f, 92f, 11f, soft, align = Paint.Align.RIGHT, weight = 800)
+    }
+
+    private var storeRow = 0f
+    /** Loja: abas (2 Telas · 1 Tela · Homebrew) em chips, filtros e uma grade de capas quadradas */
+    private fun store(c: Canvas) {
+        darkBg(c)
+        val tabs = Ports.Tab.values()
+        tabBar(c, tabs.map { it.label }, tabs.map { it.icon }, tabs.map { t -> when (t) { Ports.Tab.HOMEBREW -> Ports.hbTotal(0)?.toString() ?: ""; else -> Ports.list(t).size.toString() } },
+            app.storeTab.ordinal) { app.pickStoreTab(tabs[it]) }
+
+        // ---- filtros ----
+        val fs = Ports.filters(app.storeTab)
+        var fx = 16f; val fy = 94f
+        if (fs.size > 1) fs.forEachIndexed { i, f ->
+            val w = ui.width(f, 12f, 700) + 24f
+            if (fx + w > 624f) return@forEachIndexed
+            val on = i == app.storeFilter
+            ui.round(c, fx, fy, w, 28f, 14f, if (on) Pal.accent else glass); if (!on) ui.border(c, fx, fy, w, 28f, 14f, glassHi, 1f)
+            ui.txt(c, f, fx + 12f, fy + 19f, 12f, if (on) 0xFF101216.toInt() else Pal.text, weight = 700)
+            hit(fx, fy, w, 28f) { app.pickStoreFilter(i) }
+            fx += w + 6f
+        } else ui.txt(c, when (app.storeTab) { Ports.Tab.DUAL -> "Jogos que usam as duas telas do RG DS"; else -> "" }, 20f, fy + 19f, 12f, soft, weight = 700)
+
+        // ---- grade de capas ----
+        val items = app.storeItems()
+        val gx = 30f; val gy = 136f; val cols = 5; val gap = 14f; val cs = 102f
+        if (items.isEmpty()) {
+            val msg = when { app.storeTab != Ports.Tab.HOMEBREW -> "Nada aqui"; Ports.hbError != null -> Ports.hbError!!; !app.act.online() -> "Sem internet: conecte o Wi-Fi para ver os homebrews"; else -> "Carregando homebrews do Homebrew Hub…" }
+            ui.txt(c, msg, 320f, 260f, 14f, soft, align = Paint.Align.CENTER, maxW = 560f, weight = 700)
+            if (Ports.hbBusy()) postInvalidateDelayed(300)
+            return
+        }
+        val row = app.pi / cols
+        val target = maxOf(0, row - 1).toFloat()
+        storeRow += (target - storeRow) * 0.35f; if (kotlin.math.abs(target - storeRow) > 0.01f) postInvalidateOnAnimation() else storeRow = target
+        c.save(); c.clipRect(0f, ui.s(gy - 8f), width.toFloat(), ui.s(H - 46f))
+        val r0 = maxOf(0, storeRow.toInt() - 1); val r1 = storeRow.toInt() + 3
+        for (i in items.indices) {
+            val r = i / cols; if (r < r0 || r > r1) continue
+            val x = gx + (i % cols) * (cs + gap); val y = gy + (r - storeRow) * (cs + gap)
+            val it = items[i]; val on = i == app.pi
+            val pop = if (on) 1f + 0.05f * kotlin.math.sin(((System.currentTimeMillis() - storeSelAt) / 240f).coerceIn(0f, 1f) * Math.PI.toFloat()) else 1f
+            val w = cs * pop; val ox = x - (w - cs) / 2; val oy = y - (w - cs) / 2
+            StoreArt.art(ui, c, it, ox, oy, w, w, 12f, { post { invalidate() } }, name = it.shots.isEmpty())
+            if (!on) dim(c, android.graphics.RectF(ox, oy, ox + w, oy + w), 0x40)
+            // selos: baixado, PT-BR, precisa do jogo
+            if (Ports.installed(context, it)) { ui.round(c, ox + w - 26f, oy + 6f, 20f, 20f, 10f, 0xFF21B573.toInt()); ui.txt(c, "✓", ox + w - 16f, oy + 21f, 12f, Color.WHITE, align = Paint.Align.CENTER, weight = 900) }
+            var bx = ox + 6f
+            if (it.pt) { ui.round(c, bx, oy + 6f, 26f, 16f, 8f, 0xE6129B4A.toInt()); ui.txt(c, "PT", bx + 13f, oy + 18f, 9f, Color.WHITE, align = Paint.Align.CENTER, weight = 900); bx += 30f }
+            if (!it.free && Ports.filesFor(it.id) != null) { ui.round(c, bx, oy + 6f, 30f, 16f, 8f, 0xE621B573.toInt()); ui.txt(c, "✓ " + (if (it.needs?.startsWith("A ROM") == true) "ROM" else "PC"), bx + 15f, oy + 18f, 8f, Color.WHITE, align = Paint.Align.CENTER, weight = 900) }
+            else if (!it.free) { val isRom = it.needs?.startsWith("A ROM") == true; ui.round(c, bx, oy + 6f, if (isRom) 32f else 26f, 16f, 8f, if (isRom) 0xE6F28C1E.toInt() else 0xE6E0559E.toInt()); ui.txt(c, if (isRom) "ROM" else "PC", bx + (if (isRom) 16f else 13f), oy + 18f, 9f, Color.WHITE, align = Paint.Align.CENTER, weight = 900) }
+            if (on) glowBorder(c, ox - 4f, oy - 4f, w + 8f, w + 8f, 15f)
+            hit(ox, maxOf(oy, gy - 8f), w, w) { app.tapPort(i) }
+        }
+        c.restore()
+        if (app.pi != storeSelGi) { storeSelGi = app.pi; storeSelAt = System.currentTimeMillis(); postInvalidateOnAnimation() }
+        // posição
+        val more = if (app.storeTab == Ports.Tab.HOMEBREW) Ports.hbTotal(app.storeFilter) ?: items.size else items.size
+        ui.txt(c, "${app.pi + 1} / $more", 618f, 116f, 11f, soft, align = Paint.Align.RIGHT, weight = 800)
+        if (Ports.hbBusy()) postInvalidateDelayed(300)
+    }
+    private var storeSelGi = -1; private var storeSelAt = 0L
 
     /** durante o jogo na tela de cima: tempo, salvar/carregar estado (RetroArch) e conquistas */
     private fun play(c: Canvas) {
@@ -723,12 +1380,26 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             if (app.busy == null) ui.txt(c, "Aperte X para procurar pelo nome do jogo (ex.: zelda)", 320f, 216f, 13f, Pal.muted, align = Paint.Align.CENTER, bold = false)
             return
         }
-        rows(c, list, app.mi, rowH = 64f, top = if (app.found != null) 100f else 86f, draw = { m, x, y, _ ->
-            val b = Art.remote(m.url, (56 * ui.u).toInt()) { app.redraw() }
-            if (b != null) ui.bitmap(c, b, x + 8f, y + 6f, 52f, 52f, 8f, cover = app.mediaTab != 2) else ui.round(c, x + 8f, y + 6f, 52f, 52f, 8f, Pal.track)
-            ui.txt(c, m.name.ifEmpty { m.type }, x + 72f, y + 28f, 14f, Pal.text, maxW = 510f)
-            ui.txt(c, listOf(siteOf(m.type), m.region.uppercase()).filter { it.isNotEmpty() }.joinToString(" · "), x + 72f, y + 48f, 11f, Pal.muted, bold = false, maxW = 510f)
-        }, tap = app::tapMedia)
+        // grade de quadrados; a escolhida com contorno animado
+        val cols = app.mediaCols; val gap = 12f; val top = if (app.found != null) 104f else 90f
+        val cw = (608f - gap * (cols - 1)) / cols; val chh = if (app.mediaTab == 1) cw * 0.62f else cw
+        val H = height / ui.u
+        val visRows = maxOf(1, ((H - 40f - top + gap) / (chh + gap)).toInt())
+        val selRow = app.mi / cols
+        val firstRow = (selRow - visRows + 1).coerceAtLeast(0).coerceAtMost(maxOf(0, selRow))
+        app.mi = app.mi.coerceIn(0, list.size - 1)
+        list.forEachIndexed { i, m ->
+            val r = i / cols - firstRow; if (r < 0 || r >= visRows) return@forEachIndexed
+            val x = 16f + (i % cols) * (cw + gap); val y = top + r * (chh + gap)
+            ui.round(c, x, y, cw, chh, 12f, glass)
+            val b = Art.remote(m.url, (cw * ui.u).toInt()) { app.redraw() }
+            if (b != null) ui.bitmap(c, b, x + 4f, y + 4f, cw - 8f, chh - 8f, 9f, cover = app.mediaTab != 2)
+            else { val k = ((System.currentTimeMillis() / 300) % 3).toInt(); for (d in 0 until 3) ui.round(c, x + cw / 2 - 14f + d * 11f, y + chh / 2 - 3f, 6f, 6f, 3f, if (d == k) teal else soft); postInvalidateDelayed(300) }
+            if (i == app.mi) glowBorder(c, x - 3f, y - 3f, cw + 6f, chh + 6f, 14f, 3f)
+            hit(x, y, cw, chh) { app.tapMedia(i) }
+        }
+        val pages = (list.size + cols - 1) / cols
+        if (pages > visRows) ui.txt(c, "${selRow + 1}/$pages", 624f, H - 46f, 11f, soft, align = Paint.Align.RIGHT, weight = 800)
     }
 
     @SuppressLint("ClickableViewAccessibility")

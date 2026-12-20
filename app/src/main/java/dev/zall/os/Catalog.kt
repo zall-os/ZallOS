@@ -34,7 +34,16 @@ object Catalog {
     var systems: List<Sys> = emptyList(); private set
     var emus: Map<String, Emu> = emptyMap(); private set
 
-    fun userDir(): File = File(Environment.getExternalStorageDirectory(), "ZallOS")
+    /** pasta do ZallOS escolhida na configuração (aparelho ou cartão SD) */
+    @Volatile var base: File? = null
+    fun userDir(): File = base ?: File(Environment.getExternalStorageDirectory(), "ZallOS")
+    /** cria as pastas do ZallOS: Roms (uma por console), Steam e Capas */
+    fun makeFolders() = runCatching {
+        val u = userDir()
+        File(u, "Roms").mkdirs(); systems.filter { it.folders.isNotEmpty() }.forEach { File(u, "Roms/" + it.folders.first()).mkdirs() }
+        File(u, "Steam").mkdirs(); File(u, "Capas").mkdirs()
+        File(u, "LEIA-ME.txt").takeIf { !it.exists() }?.writeText("Pasta do ZallOS\n\nRoms: seus jogos, uma pasta por console.\nSteam: arquivos dos seus jogos de PC (veja o COMO-FAZER de cada um).\nCapas: imagens baixadas (leves; pode apagar que o ZallOS baixa de novo).\n")
+    }
 
     fun load(ctx: Context) {
         systems = JSONArray(read(ctx, "systems.json")).objects().map { o ->

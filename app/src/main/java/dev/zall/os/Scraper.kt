@@ -38,7 +38,7 @@ object Scraper {
 
     data class Media(val type: String, val region: String, val url: String, val name: String = "")
 
-    fun dir(sys: String) = File(Catalog.userDir(), "media/$sys")
+    fun dir(sys: String) = File(Catalog.userDir(), "Capas/$sys")
     fun file(g: Game, k: Kind) = File(dir(g.sys), "${k.folder}/${g.fileStem}.png")
     private fun infoFile(g: Game) = File(dir(g.sys), "info/${g.fileStem}.json")
 
@@ -104,7 +104,61 @@ object Scraper {
         val rom = File(g.path)
         val q = params(store.ssUser, store.ssPass) + mapOf("systemeid" to SYSID[g.sys].toString(), "romtype" to "rom", "romnom" to rom.name, "romtaille" to rom.length().toString())
         val json = JSONObject(get("https://api.screenscraper.fr/api2/jeuInfos.php?" + q.entries.joinToString("&") { "${it.key}=${enc(it.value)}" }))
-        return json.getJSONObject("response").getJSONObject("jeu").optJSONArray("medias") ?: JSONArray()
+        val jeu = json.getJSONObject("response").getJSONObject("jeu")
+        saveSynopsis(g, jeu)
+        return jeu.optJSONArray("medias") ?: JSONArray()
+    }
+
+    // ---------- resumo do jogo (sinopse do ScreenScraper, em português quando tiver) ----------
+    private fun synopsisFile(g: Game) = File(dir(g.sys), "synopsis/${g.fileStem}.txt")
+    private fun saveSynopsis(g: Game, jeu: JSONObject) {
+        val arr = jeu.optJSONArray("synopsis") ?: return
+        val all = (0 until arr.length()).map { arr.getJSONObject(it) }
+        val pick = listOf("pt", "br", "en", "es", "fr").firstNotNullOfOrNull { l -> all.firstOrNull { it.optString("langue") == l } } ?: all.firstOrNull()
+        val text = pick?.optString("text")?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+        val f = synopsisFile(g); f.parentFile?.mkdirs()
+        runCatching { f.writeText(text) }   // vazio = já procurou e não tem
+    }
+    private val synMemo = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val synTried: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    private val synWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "synopsis").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+    /** resumo da Wikipédia (português, senão inglês): procura o artigo do jogo e pega o primeiro parágrafo */
+    private fun wikiSummary(g: Game): String? {
+        val name = g.title.replace(Regex("\\s*[\\(\\[].*?[\\)\\]]"), "").trim()
+        val sysName = Catalog.sys(g.sys)?.name ?: ""
+        for ((lang, word) in listOf("pt" to "jogo", "en" to "video game")) {
+            val q = "$name $word $sysName".trim()
+            val res = JSONObject(get("https://$lang.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + enc(q)))
+                .optJSONObject("query")?.optJSONArray("search") ?: continue
+            val words = norm(name).split(' ').filter { it.length > 2 }
+            for (i in 0 until res.length()) {
+                val title = res.getJSONObject(i).optString("title")
+                // o artigo tem que ter o nome do jogo (evita pegar a página da empresa ou do console)
+                if (words.isNotEmpty() && words.count { it in norm(title) } * 2 < words.size) continue
+                val sum = JSONObject(get("https://$lang.wikipedia.org/api/rest_v1/page/summary/" + enc(title.replace(' ', '_')).replace("+", "%20")))
+                if (sum.optString("type") == "disambiguation") continue
+                val txt = sum.optString("extract").trim()
+                if (txt.length > 60) return txt
+            }
+        }
+        return null
+    }
+    @Volatile var onSynopsis: (() -> Unit)? = null
+
+    /** resumo do jogo; se ainda não tem, busca no ScreenScraper em segundo plano (uma vez) e devolve null */
+    fun synopsis(store: Store, g: Game): String? {
+        synMemo[g.key]?.let { return it.ifEmpty { null } }
+        val f = synopsisFile(g)
+        if (f.exists()) { val t = runCatching { f.readText() }.getOrDefault(""); synMemo[g.key] = t; return t.ifEmpty { null } }
+        if (g.pkg == null && synTried.add(g.key)) synWorker.execute {
+            if (screenScraper(store) && g.sys in SYSID) runCatching { screenScraperMedias(store, g) }
+            if (!f.exists() || f.length() == 0L) {
+                val w = runCatching { wikiSummary(g) }.getOrNull()
+                if (w != null || !f.exists()) runCatching { f.parentFile?.mkdirs(); f.writeText(w ?: "") }
+            }
+            synMemo.remove(g.key); onSynopsis?.invoke()
+        }
+        return null
     }
 
     private fun params(user: String, pass: String) = mapOf(
@@ -261,8 +315,22 @@ object Scraper {
             if (c.responseCode != 200) throw IllegalStateException("imagem respondeu ${c.responseCode}")
             val tmp = File(out.path + ".part")
             c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
+            if (out.parentFile?.name != "logos") shrink(tmp)
             tmp.renameTo(out)
         } finally { c.disconnect() }
+    }
+
+    /** capa/fundo grande: reduz para no máx. 512 px e guarda em JPEG (bem mais leve; o ZallOS lê pelo conteúdo) */
+    private fun shrink(f: File) = runCatching {
+        if (f.length() < 120_000) return@runCatching
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, o)
+        var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 512) s *= 2
+        val b = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) ?: return@runCatching
+        val k = minOf(1f, 512f / maxOf(b.width, b.height))
+        val r = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true) else b
+        val t = File(f.path + ".jpg"); t.outputStream().use { r.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+        if (t.length() in 1 until f.length()) t.renameTo(f) else t.delete()
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

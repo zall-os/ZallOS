@@ -1,0 +1,9 @@
+{
+  "Name": "ZallOS Scale",
+  "Author": "ZallOS",
+  "Version": "1.0.0",
+  "Description": "Keeps UI scale and zoom small enough for the RG DS 640x480 screen, from the title screen on.",
+  "UniqueID": "ZallOS.Scale",
+  "EntryDll": "ZallScale.dll",
+  "MinimumApiVersion": "4.0.0"
+}
