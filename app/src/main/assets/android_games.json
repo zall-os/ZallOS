@@ -1,0 +1,429 @@
+{
+ "_info": "Jogos Android da Loja do ZallOS. Veja docs/LOJA-ANDROID.md para adicionar jogos.",
+ "games": [
+  {
+   "id": "shpd",
+   "pkg": "com.shatteredpixel.shatteredpixeldungeon",
+   "name": "Shattered Pixel Dungeon",
+   "src": {
+    "github": "00-Evan/shattered-pixel-dungeon",
+    "asset": "Android\\.apk$"
+   },
+   "genre": "RPG · Roguelike",
+   "genre_en": "RPG · Roguelike",
+   "cats": [
+    "rpg"
+   ],
+   "dev": "Evan Debenham (00-Evan)",
+   "license": "GPL-3.0",
+   "color": "#7B5CFF",
+   "icon": "sword",
+   "langs": [
+    "pt-BR",
+    "en",
+    "es",
+    "fr",
+    "de",
+    "ru",
+    "+ outros"
+   ],
+   "controls": "Controle e toque",
+   "rgds": "ok",
+   "tested": "4.0.4",
+   "note": "Testado no RG DS: baixa, instala, abre na tela de cima (640×480), toque funciona, fecha e reabre. Português nas configurações do jogo.",
+   "note_en": "Tested on the RG DS: downloads, installs, opens on the top screen (640×480), touch works, closes and reopens. Portuguese in the game's settings.",
+   "desc": "Roguelike de masmorra em pixel art: cada partida é diferente, com 6 classes de herói, centenas de itens e chefes. Partidas rápidas ou longas, sem anúncios nem compras. Suporta controle físico.",
+   "desc_en": "Pixel art dungeon roguelike: every run is different, with 6 hero classes, hundreds of items and bosses. Short or long runs, no ads or purchases. Supports physical controllers.",
+   "images": [
+    "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/featureGraphic_D4_oWPBJkK8ixrVpv8Aw3PBlooQW45YuPkDg-4Rr-Ik=.png",
+    "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/phoneScreenshots/1.png",
+    "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/phoneScreenshots/2.png",
+    "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/phoneScreenshots/3.png",
+    "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/phoneScreenshots/4.png",
+    "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/phoneScreenshots/5.png",
+    "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/phoneScreenshots/6.png"
+   ],
+   "minAndroid": "5.0",
+   "source": "https://github.com/00-Evan/shattered-pixel-dungeon",
+   "page": "https://github.com/00-Evan/shattered-pixel-dungeon/releases"
+  },
+  {
+   "id": "unciv",
+   "pkg": "com.unciv.app",
+   "name": "Unciv",
+   "src": {
+    "github": "yairm210/Unciv",
+    "asset": "\\.apk$"
+   },
+   "genre": "Estratégia 4X",
+   "genre_en": "4X Strategy",
+   "cats": [
+    "estrategia"
+   ],
+   "dev": "Yair Morgenstern e colaboradores",
+   "license": "MPL-2.0",
+   "color": "#2F8CFF",
+   "icon": "castle",
+   "langs": [
+    "pt-BR",
+    "en",
+    "es",
+    "fr",
+    "de",
+    "+ outros"
+   ],
+   "controls": "Toque (tela de cima)",
+   "rgds": "ok",
+   "tested": "5.0.8",
+   "note": "Testado no RG DS: baixa, instala e abre na tela de cima. Desinstala sem afetar os outros jogos. Feito para toque; escolha Português na primeira tela.",
+   "note_en": "Tested on the RG DS: downloads, installs and opens on the top screen. Uninstalls without affecting other games. Made for touch; pick Portuguese on the first screen.",
+   "desc": "Construa uma civilização por turnos, da Idade da Pedra à era espacial: cidades, tecnologias, diplomacia e guerras. Inspirado nos clássicos 4X, leve e sem anúncios.",
+   "desc_en": "Build a civilization turn by turn, from the Stone Age to the space age: cities, technologies, diplomacy and wars. Inspired by classic 4X games, light and ad-free.",
+   "images": [
+    "https://f-droid.org/repo/com.unciv.app/en-US/featureGraphic_Y40CRopFFlWpIHxl_v8nk-u5KzVQ0TCHJgh2Cs4qy0s=.png",
+    "https://f-droid.org/repo/com.unciv.app/en-US/phoneScreenshots/01-WorldScreen.jpg",
+    "https://f-droid.org/repo/com.unciv.app/en-US/phoneScreenshots/02-CityScreen.jpg",
+    "https://f-droid.org/repo/com.unciv.app/en-US/phoneScreenshots/03-NationPicker.jpg",
+    "https://f-droid.org/repo/com.unciv.app/en-US/phoneScreenshots/04-PolicyScreen.jpg",
+    "https://f-droid.org/repo/com.unciv.app/en-US/phoneScreenshots/05-TechTree.jpg",
+    "https://f-droid.org/repo/com.unciv.app/en-US/phoneScreenshots/06-DiplomacyScreen.jpg"
+   ],
+   "minAndroid": "5.0",
+   "source": "https://github.com/yairm210/Unciv",
+   "page": "https://github.com/yairm210/Unciv/releases"
+  },
+  {
+   "id": "pixelwheels",
+   "pkg": "com.agateau.tinywheels.android",
+   "name": "Pixel Wheels",
+   "src": {
+    "fdroid": "com.agateau.tinywheels.android"
+   },
+   "genre": "Corrida",
+   "genre_en": "Racing",
+   "cats": [
+    "corrida"
+   ],
+   "dev": "Aurélien Gâteau (agateau)",
+   "license": "GPL-3.0",
+   "color": "#FF9A1F",
+   "icon": "kart",
+   "langs": [
+    "en",
+    "fr",
+    "de",
+    "+ outros"
+   ],
+   "controls": "Controle, teclado e toque",
+   "rgds": "ok",
+   "tested": "1.0.1",
+   "note": "Testado no RG DS: baixa, instala (assinatura e hash iguais aos do F-Droid), abre na tela de cima em 16:9 com faixas pretas, toque funciona, fecha e reabre.",
+   "note_en": "Tested on the RG DS: downloads, installs (signature and hash match F-Droid), opens on the top screen in 16:9 with black bars, touch works, closes and reopens.",
+   "desc": "Corrida arcade vista de cima em pixel art: armas, turbo, campeonatos e corrida rápida. Até 4 jogadores na mesma tela.",
+   "desc_en": "Top-down pixel art arcade racing: weapons, turbo, championships and quick races. Up to 4 players on the same screen.",
+   "images": [
+    "https://f-droid.org/repo/com.agateau.tinywheels.android/en-US/featureGraphic_451JDteJaeKwsc84UH25TQMBevCh2hCebk1ETdkHupQ=.png",
+    "https://f-droid.org/repo/com.agateau.tinywheels.android/en-US/phoneScreenshots/1-go.png",
+    "https://f-droid.org/repo/com.agateau.tinywheels.android/en-US/phoneScreenshots/2-a-rocket-for-rocket.png",
+    "https://f-droid.org/repo/com.agateau.tinywheels.android/en-US/phoneScreenshots/2-shooting-dark-m.png",
+    "https://f-droid.org/repo/com.agateau.tinywheels.android/en-US/phoneScreenshots/3-turbo.png",
+    "https://f-droid.org/repo/com.agateau.tinywheels.android/en-US/phoneScreenshots/4-gun.png",
+    "https://f-droid.org/repo/com.agateau.tinywheels.android/en-US/phoneScreenshots/5-championship-finished.png"
+   ],
+   "minAndroid": "4.4",
+   "source": "https://github.com/agateau/pixelwheels",
+   "certs": [
+    "d24912992e85d99daa175dbdc14561d2287b253dd656fbbb14bd8fd4a86138cc"
+   ],
+   "page": "https://f-droid.org/packages/com.agateau.tinywheels.android"
+  },
+  {
+   "id": "stk",
+   "pkg": "org.supertuxkart.stk",
+   "name": "SuperTuxKart",
+   "src": {
+    "github": "supertuxkart/stk-code",
+    "asset": "\\.apk$"
+   },
+   "genre": "Corrida 3D",
+   "genre_en": "3D Racing",
+   "cats": [
+    "corrida"
+   ],
+   "dev": "Equipe SuperTuxKart",
+   "license": "GPL-3.0",
+   "color": "#2F8CFF",
+   "icon": "kart",
+   "langs": [
+    "pt-BR",
+    "en",
+    "es",
+    "fr",
+    "de",
+    "+ outros"
+   ],
+   "controls": "Controle e toque",
+   "rgds": "?",
+   "tested": "",
+   "note": "",
+   "note_en": "",
+   "desc": "Corrida de kart 3D com personagens do mundo open source, itens, pistas variadas, modo história e corridas contra o computador.",
+   "desc_en": "3D kart racing with open source mascots, items, varied tracks, story mode and races against the computer.",
+   "images": [],
+   "minAndroid": "4.1",
+   "source": "https://github.com/supertuxkart/stk-code",
+   "page": "https://github.com/supertuxkart/stk-code/releases"
+  },
+  {
+   "id": "supertux",
+   "pkg": "org.supertuxproject.supertux",
+   "name": "SuperTux",
+   "src": {
+    "github": "SuperTux/supertux",
+    "asset": "arm64-v8a\\.apk$"
+   },
+   "genre": "Plataforma",
+   "genre_en": "Platformer",
+   "cats": [
+    "plataforma"
+   ],
+   "dev": "Equipe SuperTux",
+   "license": "GPL-3.0",
+   "color": "#2F8CFF",
+   "icon": "cave",
+   "langs": [
+    "pt-BR",
+    "en",
+    "es",
+    "fr",
+    "de",
+    "+ outros"
+   ],
+   "controls": "Controle e toque",
+   "rgds": "?",
+   "tested": "",
+   "note": "",
+   "note_en": "",
+   "desc": "Plataforma 2D clássico com o Tux: corra, pule e enfrente chefes em mundos de gelo, floresta e mais.",
+   "desc_en": "Classic 2D platformer starring Tux: run, jump and face bosses across ice, forest worlds and more.",
+   "images": [],
+   "minAndroid": "",
+   "source": "https://github.com/SuperTux/supertux",
+   "page": "https://github.com/SuperTux/supertux/releases"
+  },
+  {
+   "id": "luanti",
+   "pkg": "net.minetest.minetest",
+   "name": "Luanti (Minetest)",
+   "src": {
+    "github": "luanti-org/luanti",
+    "asset": "arm64-v8a\\.apk$"
+   },
+   "genre": "Construção · Sandbox",
+   "genre_en": "Building · Sandbox",
+   "cats": [
+    "aventura"
+   ],
+   "dev": "Equipe Luanti",
+   "license": "LGPL-2.1",
+   "color": "#21B573",
+   "icon": "cave",
+   "langs": [
+    "pt-BR",
+    "en",
+    "es",
+    "fr",
+    "de",
+    "+ outros"
+   ],
+   "controls": "Toque",
+   "rgds": "?",
+   "tested": "",
+   "note": "",
+   "note_en": "",
+   "desc": "Mundo de blocos para explorar, minerar e construir. Baixe jogos e mods dentro dele.",
+   "desc_en": "A block world to explore, mine and build. Download games and mods from inside it.",
+   "images": [
+    "https://f-droid.org/repo/net.minetest.minetest/en-US/phoneScreenshots/1.jpg",
+    "https://f-droid.org/repo/net.minetest.minetest/en-US/phoneScreenshots/2.jpg",
+    "https://f-droid.org/repo/net.minetest.minetest/en-US/phoneScreenshots/3.jpg",
+    "https://f-droid.org/repo/net.minetest.minetest/en-US/phoneScreenshots/4.jpg",
+    "https://f-droid.org/repo/net.minetest.minetest/en-US/phoneScreenshots/5.jpg",
+    "https://f-droid.org/repo/net.minetest.minetest/en-US/phoneScreenshots/6.jpg"
+   ],
+   "minAndroid": "5.0",
+   "source": "https://github.com/luanti-org/luanti",
+   "page": "https://github.com/luanti-org/luanti/releases"
+  },
+  {
+   "id": "hyperrogue",
+   "pkg": "com.roguetemple.hyperroid",
+   "name": "HyperRogue",
+   "src": {
+    "fdroid": "com.roguetemple.hyperroid"
+   },
+   "genre": "Roguelike",
+   "genre_en": "Roguelike",
+   "cats": [
+    "rpg"
+   ],
+   "dev": "Zeno Rogue",
+   "license": "GPL-2.0",
+   "color": "#FA5C5C",
+   "icon": "sword",
+   "langs": [
+    "pt-BR",
+    "en",
+    "pl",
+    "cz",
+    "ru",
+    "+ outros"
+   ],
+   "controls": "Toque",
+   "rgds": "?",
+   "tested": "",
+   "note": "",
+   "note_en": "",
+   "desc": "Roguelike num mundo de geometria hiperbólica: colete tesouros em dezenas de terras estranhas sem ser cercado.",
+   "desc_en": "Roguelike in a world of hyperbolic geometry: collect treasures across dozens of strange lands without getting surrounded.",
+   "images": [],
+   "minAndroid": "5.0",
+   "source": "https://github.com/zenorogue/hyperrogue",
+   "certs": [
+    "f83f95b2eb5dee7e59276266fada5c0f21a10440cefc72ff4d3ceadbd7d4c878"
+   ],
+   "page": "https://f-droid.org/packages/com.roguetemple.hyperroid"
+  },
+  {
+   "id": "mindustry",
+   "pkg": "io.anuke.mindustry",
+   "name": "Mindustry",
+   "src": {
+    "fdroid": "io.anuke.mindustry"
+   },
+   "genre": "Estratégia · Tower defense",
+   "genre_en": "Strategy · Tower defense",
+   "cats": [
+    "estrategia"
+   ],
+   "dev": "Anuken",
+   "license": "GPL-3.0",
+   "color": "#FFB020",
+   "icon": "atom",
+   "langs": [
+    "pt-BR",
+    "en",
+    "es",
+    "fr",
+    "de",
+    "+ outros"
+   ],
+   "controls": "Toque",
+   "rgds": "?",
+   "tested": "",
+   "note": "",
+   "note_en": "",
+   "desc": "Construa esteiras e fábricas, gerencie recursos e defenda sua base de ondas de inimigos. Campanha longa e muito conteúdo.",
+   "desc_en": "Build conveyors and factories, manage resources and defend your base from waves of enemies. Long campaign and lots of content.",
+   "images": [
+    "https://f-droid.org/repo/io.anuke.mindustry/en-US/featureGraphic_hqU2OhqY7KTn6e34OZXqZk2zcWCqUgQ4O22nW6OM6Zg=.png",
+    "https://f-droid.org/repo/io.anuke.mindustry/en-US/phoneScreenshots/1.png",
+    "https://f-droid.org/repo/io.anuke.mindustry/en-US/phoneScreenshots/2.png",
+    "https://f-droid.org/repo/io.anuke.mindustry/en-US/phoneScreenshots/3.png",
+    "https://f-droid.org/repo/io.anuke.mindustry/en-US/phoneScreenshots/4.png",
+    "https://f-droid.org/repo/io.anuke.mindustry/en-US/phoneScreenshots/5.png",
+    "https://f-droid.org/repo/io.anuke.mindustry/en-US/phoneScreenshots/6.png"
+   ],
+   "minAndroid": "5.0",
+   "source": "https://github.com/Anuken/Mindustry",
+   "certs": [
+    "fbd07935ef2e2ada5d918aea62ec25dd7dda7407492c6c3d1582b59b6cb84bed"
+   ],
+   "page": "https://f-droid.org/packages/io.anuke.mindustry"
+  },
+  {
+   "id": "antimine",
+   "pkg": "dev.lucanlm.antimine",
+   "name": "Antimine",
+   "src": {
+    "fdroid": "dev.lucanlm.antimine"
+   },
+   "genre": "Puzzle",
+   "genre_en": "Puzzle",
+   "cats": [
+    "puzzle"
+   ],
+   "dev": "Lucas Nunes (lucasnlm)",
+   "license": "GPL-3.0",
+   "color": "#3FB27F",
+   "icon": "atom",
+   "langs": [
+    "pt-BR",
+    "en",
+    "es",
+    "+ outros"
+   ],
+   "controls": "Toque",
+   "rgds": "ok",
+   "tested": "17.6.3 F",
+   "note": "Testado no RG DS: baixa do F-Droid (assinatura conferida), instala, abre na tela de cima, fecha e desinstala sem afetar outros jogos. Tem menu de controles para o direcional.",
+   "note_en": "Tested on the RG DS: downloads from F-Droid (signature checked), installs, opens on the top screen, closes and uninstalls without affecting other games. Has a controls menu for the D-pad.",
+   "desc": "Campo minado moderno, feito por um desenvolvedor brasileiro: vários tamanhos, temas e modo que sempre dá para resolver sem chutar.",
+   "desc_en": "Modern minesweeper by a Brazilian developer: several sizes, themes and a mode that is always solvable without guessing.",
+   "images": [
+    "https://f-droid.org/repo/dev.lucanlm.antimine/en-US/featureGraphic_3tFzHO9SO0EOBpAxe4veUuIUHMOuyzqtCZZuJZJDH0g=.png",
+    "https://f-droid.org/repo/dev.lucanlm.antimine/en-US/phoneScreenshots/1.png",
+    "https://f-droid.org/repo/dev.lucanlm.antimine/en-US/phoneScreenshots/2.png",
+    "https://f-droid.org/repo/dev.lucanlm.antimine/en-US/phoneScreenshots/3.png",
+    "https://f-droid.org/repo/dev.lucanlm.antimine/en-US/phoneScreenshots/4.png",
+    "https://f-droid.org/repo/dev.lucanlm.antimine/en-US/phoneScreenshots/5.png",
+    "https://f-droid.org/repo/dev.lucanlm.antimine/en-US/phoneScreenshots/6.png"
+   ],
+   "minAndroid": "5.0",
+   "source": "https://github.com/lucasnlm/antimine-android",
+   "certs": [
+    "5b7e1417bf2bbea68064a0a18df604d4712fd6be048ce66a6f7897376fc1699e"
+   ],
+   "page": "https://f-droid.org/packages/dev.lucanlm.antimine"
+  },
+  {
+   "id": "sgtpuzzles",
+   "pkg": "name.boyle.chris.sgtpuzzles",
+   "name": "Simon Tatham's Puzzles",
+   "src": {
+    "github": "chrisboyle/sgtpuzzles",
+    "asset": "\\.apk$"
+   },
+   "genre": "Puzzle · 40 jogos",
+   "genre_en": "Puzzle · 40 games",
+   "cats": [
+    "puzzle"
+   ],
+   "dev": "Simon Tatham, Chris Boyle",
+   "license": "MIT",
+   "color": "#5ED6C6",
+   "icon": "cards",
+   "langs": [
+    "en"
+   ],
+   "controls": "Toque e direcional",
+   "rgds": "ok",
+   "tested": "2025-09-12",
+   "note": "Testado no RG DS: baixa do GitHub (hash conferido), instala e abre na tela de cima em 640×480 com tudo legível. Em inglês.",
+   "note_en": "Tested on the RG DS: downloads from GitHub (hash checked), installs and opens on the top screen at 640×480, everything readable. English only.",
+   "desc": "Coleção de 40 quebra-cabeças de lógica (Sudoku, Net, Mines, Loopy e muitos outros), cada um com tamanhos e dificuldades ajustáveis.",
+   "desc_en": "A collection of 40 logic puzzles (Sudoku, Net, Mines, Loopy and many more), each with adjustable sizes and difficulty.",
+   "images": [
+    "https://f-droid.org/repo/name.boyle.chris.sgtpuzzles/en-US/phoneScreenshots/01_net_1653039452438.png",
+    "https://f-droid.org/repo/name.boyle.chris.sgtpuzzles/en-US/phoneScreenshots/02_solo_1653039452769.png",
+    "https://f-droid.org/repo/name.boyle.chris.sgtpuzzles/en-US/phoneScreenshots/03_mosaic_1653039453111.png",
+    "https://f-droid.org/repo/name.boyle.chris.sgtpuzzles/en-US/phoneScreenshots/04_loopy_1653039454205.png",
+    "https://f-droid.org/repo/name.boyle.chris.sgtpuzzles/en-US/phoneScreenshots/05_magnets_1653039454542.png",
+    "https://f-droid.org/repo/name.boyle.chris.sgtpuzzles/en-US/phoneScreenshots/06_towers_1653039454895.png"
+   ],
+   "minAndroid": "5.0",
+   "source": "https://github.com/chrisboyle/sgtpuzzles",
+   "page": "https://github.com/chrisboyle/sgtpuzzles/releases"
+  }
+ ]
+}

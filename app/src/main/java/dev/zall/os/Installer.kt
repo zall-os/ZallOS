@@ -85,14 +85,23 @@ object Installer {
     }
 
     /** baixa um APK de um endereço e manda instalar (usado também para atualizar o próprio ZallOS) */
-    fun installUrl(ctx: Context, url: String, name: String, file: String, onPkg: (String) -> Unit = {}, progress: (String) -> Unit): String? = runCatching {
+    fun installUrl(ctx: Context, url: String, name: String, file: String, onPkg: (String) -> Unit = {}, check: ((File) -> Unit)? = null, progress: (String) -> Unit): String? {
         val apk = File(ctx.externalCacheDir ?: ctx.cacheDir, "$file.apk")
-        download(url, apk) { pct -> progress("Baixando $name… $pct%") }
-        ctx.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName?.let(onPkg)
-        progress("Instalando $name…")
-        commit(ctx, apk, name)
-        null
-    }.getOrElse { "Falha ao baixar $name: ${it.message}" }
+        return runCatching {
+            download(url, apk) { pct -> progress("Baixando $name… $pct%") }
+            // confere se o arquivo é íntegro e oficial antes de mandar instalar
+            if (check != null) { progress("Conferindo $name…"); check(apk) }
+            ctx.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName?.let(onPkg)
+            progress("Instalando $name…")
+            commit(ctx, apk, name)
+            null
+        }.getOrElse { apk.delete(); "Falha ao baixar $name: ${it.message}" }
+    }
+
+    /** APKs baixados que ficaram para trás (instalação de antes desta versão, ou cancelada): apaga os com mais de 1 hora */
+    fun cleanCache(ctx: Context) = runCatching {
+        (ctx.externalCacheDir ?: ctx.cacheDir).listFiles()?.filter { it.isFile && (it.name.endsWith(".apk") || it.name.endsWith(".apk.part")) && System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.forEach { it.delete() }
+    }
 
     /** endereço do APK mais novo e a tag da versão */
     private fun resolve(i: Install): Pair<String, String>? {
@@ -121,11 +130,15 @@ object Installer {
         val id = pi.createSession(params)
         pi.openSession(id).use { s ->
             apk.inputStream().use { inp -> s.openWrite("base.apk", 0, apk.length()).use { out -> inp.copyTo(out); s.fsync(out) } }
-            val intent = Intent(ACTION).setPackage(ctx.packageName).putExtra("name", name)
+            val intent = Intent(ACTION).setPackage(ctx.packageName).putExtra("name", name).putExtra("apk", apk.path)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             s.commit(PendingIntent.getBroadcast(ctx, id, intent, flags).intentSender)
         }
     }
+
+    /** instalação terminou: apaga o APK baixado (só os da pasta temporária do ZallOS, nunca os do cartão) */
+    private fun apkDone(c: Context, i: Intent) { val p = i.getStringExtra("apk") ?: return; val cache = (c.externalCacheDir ?: c.cacheDir).path
+        if (p.startsWith(cache)) File(p).delete() }
 
     /** Recebe o resultado da instalação. Quando o Android pede confirmação, abre a tela dele. */
     fun register(ctx: Context, done: (String) -> Unit): BroadcastReceiver {
@@ -138,8 +151,8 @@ object Installer {
                         val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                         confirm?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     }
-                    PackageInstaller.STATUS_SUCCESS -> done("$name instalado ✓")
-                    else -> done("$name não foi instalado: ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "cancelado"}")
+                    PackageInstaller.STATUS_SUCCESS -> { apkDone(c, i); done("$name instalado ✓") }
+                    else -> { apkDone(c, i); done("$name não foi instalado: ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "cancelado"}") }
                 }
             }
         }

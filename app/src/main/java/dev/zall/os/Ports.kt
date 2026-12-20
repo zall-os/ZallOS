@@ -16,7 +16,7 @@ import java.net.URL
  * O ZallOS não baixa jogos comerciais: os ports precisam dos arquivos do jogo que você comprou.
  */
 object Ports {
-    enum class Tab(val label: String, val icon: String) { DUAL("2 Telas", "dual"), SINGLE("1 Tela", "ports"), HOMEBREW("Homebrew", "homebrew") }
+    enum class Tab(val label: String, val icon: String) { DUAL("2 Telas", "dual"), SINGLE("1 Tela", "ports"), ANDROID("Android", "and"), HOMEBREW("Homebrew", "homebrew") }
 
     sealed class Src {
         data class GitHub(val repo: String, val asset: String, val tag: String? = null) : Src()
@@ -35,7 +35,19 @@ object Ports {
         val steps: List<String> = emptyList(),
         val by: String = "", val license: String = "", val tags: List<String> = emptyList(),
         val shots: List<String> = emptyList(), val pt: Boolean = false, val extra: String? = null,
+        /** jogos Android da Loja: ficha técnica e compatibilidade com o RG DS */
+        val droid: Droid? = null,
     ) { val free get() = needs == null }
+
+    /** ficha de um jogo Android (assets/android_games.json) */
+    data class Droid(
+        val langs: List<String>, val minAndroid: String, val controls: String, val cats: List<String>,
+        /** ok = testado e aprovado no RG DS; parcial = funciona com ressalvas; nao = não funciona; ? = ainda não testado */
+        val rgds: String, val tested: String, val note: String,
+        val source: String, val page: String, val origin: String,
+        /** SHA-256 dos certificados de assinatura aceitos (F-Droid); vazio = confere pelo hash do GitHub */
+        val certs: List<String>,
+    )
 
     // ---------------- 2 telas ----------------
     private const val THOR = " Feito para o AYN Thor: no RG DS o painel de cima pode ficar mais apertado."
@@ -176,34 +188,138 @@ object Ports {
             "Waterdish/2ship2harkinian-Android", ".z64 do Majora's Mask (MM.z64)", "Zelda MM", heavy = true, dual = false).let { it.copy(desc = it.desc + " Deixe a resolução interna em 1x e 30 fps.") },
     )
 
-    // ---------------- 1 tela: jogos Android livres (grátis) ----------------
-    private val freeGames = listOf(
-        Item("shpd", "Shattered Pixel Dungeon", "Roguelike", "Masmorras sempre diferentes, classes e muitos itens. Em português.", 0xFF7B5CFF.toInt(), "sword",
-            Src.GitHub("00-Evan/shattered-pixel-dungeon", "Android\\.apk$"), listOf("com.shatteredpixel.shatteredpixeldungeon"), by = "00-Evan", license = "GPL-3.0", pt = true),
-        Item("unciv", "Unciv", "Estratégia 4X", "Construa uma civilização por turnos, do zero à era espacial. Em português.", 0xFF2F8CFF.toInt(), "castle",
-            Src.GitHub("yairm210/Unciv", "\\.apk$"), listOf("com.unciv.app"), by = "yairm210", license = "MPL-2.0", pt = true),
-        Item("stk", "SuperTuxKart", "Corrida 3D", "Kart com o Tux, pistas, modo história e itens.", 0xFF1F9BFF.toInt(), "kart",
-            Src.FDroid("org.supertuxkart.stk"), listOf("org.supertuxkart.stk"), by = "SuperTuxKart", license = "GPL-3.0", pt = true),
-        Item("pixelwheels", "Pixel Wheels", "Corrida", "Corrida vista de cima em pixel art, arcade e rápida.", 0xFFFF9A1F.toInt(), "kart",
-            Src.FDroid("com.agateau.tinywheels.android"), listOf("com.agateau.tinywheels.android"), by = "agateau", license = "GPL-3.0"),
-        Item("supertux", "SuperTux", "Plataforma", "Plataforma clássico em 2D com o Tux.", 0xFF3BA3E8.toInt(), "cave",
-            Src.GitHub("SuperTux/supertux", "arm64-v8a\\.apk$"), listOf("org.supertuxproject.supertux"), by = "SuperTux", license = "GPL-3.0", pt = true),
-        Item("luanti", "Luanti (Minetest)", "Construção", "Mundo de blocos para explorar e construir.", 0xFF21B573.toInt(), "cave",
-            Src.GitHub("luanti-org/luanti", "arm64-v8a\\.apk$"), listOf("net.minetest.minetest"), by = "Luanti", license = "LGPL-2.1", pt = true),
-        Item("hyperrogue", "HyperRogue", "Roguelike", "Roguelike num mundo de geometria hiperbólica.", 0xFFFA5C5C.toInt(), "sword",
-            Src.FDroid("com.roguetemple.hyperroid"), listOf("com.roguetemple.hyperroid"), by = "Zeno Rogue", license = "GPL-2.0"),
-    )
-
     fun list(tab: Tab, filter: Int = 0): List<Item> = when (tab) {
         Tab.DUAL -> dual
-        Tab.SINGLE -> when (filter) { 1 -> portsRom + ports; 2 -> freeGames; else -> portsRom + ports + freeGames }
+        Tab.SINGLE -> portsRom + ports
+        Tab.ANDROID -> droidList(filter)
         Tab.HOMEBREW -> homebrew(filter)
     }
 
     fun filters(tab: Tab): List<String> = when (tab) {
         Tab.DUAL -> listOf("Todos")
-        Tab.SINGLE -> listOf("Todos", "Ports de PC", "Grátis")
+        Tab.SINGLE -> listOf("Todos")
+        Tab.ANDROID -> DROID_FILTERS.map { it.first }
         Tab.HOMEBREW -> HB_FILTERS.map { it.first }
+    }
+
+    // ---------------- jogos Android ----------------
+    /** filtros da aba Android: todos, instalados (a biblioteca da Loja), em português e por gênero */
+    private val DROID_FILTERS = listOf("Todos" to "", "Instalados" to "@inst", "PT-BR" to "@pt", "RPG" to "rpg", "Estratégia" to "estrategia",
+        "Corrida" to "corrida", "Plataforma" to "plataforma", "Puzzle" to "puzzle")
+    @Volatile var droidGames: List<Item> = emptyList(); private set
+    @Volatile private var droidJson: String? = null
+    /** pacotes da Loja instalados agora (atualizado a cada busca de jogos) */
+    @Volatile var droidInstalled: Set<String> = emptySet(); private set
+    /** ordem da lista: nome ou gênero */
+    @Volatile var droidByGenre = false
+    private const val DROID_URL = "https://raw.githubusercontent.com/zall-os/ZallOS/main/app/src/main/assets/android_games.json"
+
+    private fun droidList(f: Int): List<Item> {
+        val key = DROID_FILTERS.getOrNull(f)?.second ?: ""
+        val l = droidGames.filter { when (key) { "" -> true; "@inst" -> it.pkgs.any { p -> p in droidInstalled }; "@pt" -> it.pt; else -> it.droid?.cats?.contains(key) == true } }
+        return if (droidByGenre) l.sortedWith(compareBy({ it.genre.lowercase() }, { it.name.lowercase() })) else if (key == "@inst") l.sortedBy { it.name.lowercase() } else l
+    }
+
+    fun loadAndroid(ctx: Context) {
+        val local = runCatching { ctx.assets.open("android_games.json").bufferedReader().use { it.readText() } }.getOrNull()
+        val cached = runCatching { File(ctx.filesDir, "android_games.json").readText() }.getOrNull()
+        for (j in listOfNotNull(local, cached)) parseAndroid(j)?.let { if (it.size >= droidGames.size) { droidGames = it; droidJson = j } }
+        refreshInstalled(ctx)
+    }
+    /** relê o catálogo no idioma novo */
+    fun relangAndroid() { droidJson?.let { j -> parseAndroid(j)?.let { droidGames = it } } }
+    /** catálogo mais novo do GitHub do ZallOS (jogo novo entra sem atualizar o app) */
+    fun refreshAndroid(ctx: Context, done: () -> Unit) = Thread {
+        runCatching {
+            val j = get(DROID_URL); val l = parseAndroid(j) ?: return@runCatching
+            if (l.size >= droidGames.size) { droidGames = l; droidJson = j; File(ctx.filesDir, "android_games.json").writeText(j); done() }
+        }
+    }.start()
+    fun refreshInstalled(ctx: Context) { val pm = ctx.packageManager
+        droidInstalled = droidGames.flatMap { it.pkgs }.filter { p -> runCatching { pm.getPackageInfo(p, 0) }.isSuccess }.toSet() }
+
+    private fun parseAndroid(j: String): List<Item>? = runCatching {
+        val arr = JSONObject(j).getJSONArray("games"); val en = Tr.en
+        (0 until arr.length()).map { i ->
+            val g = arr.getJSONObject(i)
+            fun loc(k: String) = (if (en) g.optString(k + "_en") else "").ifEmpty { g.optString(k) }
+            fun strs(k: String) = g.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            val s = g.getJSONObject("src")
+            val src = if (s.has("fdroid")) Src.FDroid(s.getString("fdroid")) else Src.GitHub(s.getString("github"), s.optString("asset", "\\.apk$"))
+            val langs = strs("langs")
+            Item(g.getString("id"), g.getString("name"), loc("genre"), loc("desc"),
+                runCatching { android.graphics.Color.parseColor(g.optString("color")) }.getOrDefault(0xFF3FB27F.toInt()), g.optString("icon", "and"),
+                src, listOf(g.getString("pkg")), by = g.optString("dev"), license = g.optString("license"),
+                tags = listOfNotNull(loc("genre").substringBefore(" · ")), shots = strs("images"), pt = "pt-BR" in langs,
+                droid = Droid(langs, g.optString("minAndroid"), g.optString("controls"), strs("cats"), g.optString("rgds", "?"), g.optString("tested"), loc("note"),
+                    g.optString("source"), g.optString("page"), if (s.has("fdroid")) "F-Droid" else "GitHub", strs("certs")))
+        }
+    }.getOrNull()
+
+    /** versão, tamanho e endereço do APK oficial (e o hash, quando a origem publica) */
+    data class Pack(val url: String, val version: String, val size: Long, val sha256: String?)
+    private val packs = java.util.concurrent.ConcurrentHashMap<String, Pack>()
+    fun pack(it: Item): Pack? = packs[it.id]
+    fun resolvePack(it: Item, done: () -> Unit) { if (packs.containsKey(it.id)) return; Thread { runCatching { packs[it.id] = packOf(it); done() } }.start() }
+    fun packOf(it: Item): Pack = when (val s = it.src) {
+        is Src.FDroid -> {
+            val o = JSONObject(get("https://f-droid.org/api/v1/packages/${s.pkg}")); val vc = o.getLong("suggestedVersionCode")
+            val ps = o.getJSONArray("packages"); val name = (0 until ps.length()).map { ps.getJSONObject(it) }.firstOrNull { it.getLong("versionCode") == vc }?.optString("versionName") ?: vc.toString()
+            val url = "https://f-droid.org/repo/${s.pkg}_$vc.apk"
+            val len = runCatching { (URL(url).openConnection() as HttpURLConnection).run { requestMethod = "HEAD"; instanceFollowRedirects = true; connectTimeout = 10000; contentLengthLong.also { disconnect() } } }.getOrDefault(-1L)
+            Pack(url, name, len, null)
+        }
+        is Src.GitHub -> {
+            val rels = JSONArray(get("https://api.github.com/repos/${s.repo}/releases?per_page=10")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") }
+            val rx = Regex(s.asset)
+            rels.firstNotNullOfOrNull { rel ->
+                val a = rel.getJSONArray("assets"); val hits = (0 until a.length()).map { a.getJSONObject(it) }.filter { rx.containsMatchIn(it.getString("name")) }
+                val best = hits.firstOrNull { Regex("(?i)arm64|aarch64|universal").containsMatchIn(it.getString("name")) && !Regex("(?i)x86").containsMatchIn(it.getString("name")) }
+                    ?: hits.firstOrNull { !Regex("(?i)x86|armeabi|v7a").containsMatchIn(it.getString("name")) } ?: hits.firstOrNull()
+                best?.let { b -> Pack(b.getString("browser_download_url"), rel.getString("tag_name").removePrefix("v"), b.optLong("size", -1),
+                    b.optString("digest").removePrefix("sha256:").takeIf { d -> d.length == 64 }) }
+            } ?: throw IllegalStateException("não achei o APK no GitHub")
+        }
+        else -> throw IllegalStateException("origem desconhecida")
+    }
+
+    /**
+     * Confere o APK baixado antes de instalar: é um APK válido, do pacote certo, do tamanho anunciado, com o hash
+     * publicado pela origem (GitHub) e assinado pelo certificado esperado (F-Droid). Senão, recusa.
+     */
+    fun verify(ctx: Context, it: Item, p: Pack, apk: File) {
+        if (p.size > 0 && apk.length() != p.size) throw IllegalStateException("tamanho diferente do oficial")
+        p.sha256?.let { want -> if (sha256(apk) != want.lowercase()) throw IllegalStateException("arquivo diferente do oficial (hash)") }
+        val pm = ctx.packageManager
+        @Suppress("DEPRECATION")
+        val info = pm.getPackageArchiveInfo(apk.path, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES or android.content.pm.PackageManager.GET_SIGNATURES)
+            ?: throw IllegalStateException("o arquivo não é um APK válido")
+        if (info.packageName !in it.pkgs) throw IllegalStateException("o APK é de outro app (${info.packageName})")
+        val certs = it.droid?.certs.orEmpty()
+        if (certs.isNotEmpty()) {
+            @Suppress("DEPRECATION")
+            val sigs = info.signingInfo?.apkContentsSigners ?: info.signatures ?: emptyArray()
+            val got = sigs.map { s -> java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { b -> "%02x".format(b) } }
+            if (got.none { g -> g in certs }) throw IllegalStateException("assinatura diferente da oficial")
+        }
+    }
+    private fun sha256(f: File): String { val md = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { inp -> val buf = ByteArray(1 shl 16); while (true) { val n = inp.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) } }
+
+    /** registro dos jogos Android instalados pela Loja: ZallOS/Loja/android-instalados.json (para consultar e fazer backup) */
+    fun syncRegistry(ctx: Context) = runCatching {
+        refreshInstalled(ctx)
+        val pm = ctx.packageManager; val arr = JSONArray()
+        for (it in droidGames) for (p in it.pkgs) {
+            val pi = runCatching { pm.getPackageInfo(p, 0) }.getOrNull() ?: continue
+            @Suppress("DEPRECATION")
+            arr.put(JSONObject().put("pacote", p).put("nome", it.name).put("versao", pi.versionName ?: pi.versionCode.toString())
+                .put("origem", it.droid?.page ?: "").put("fonte", it.droid?.origin ?: "").put("licenca", it.license).put("genero", it.genre)
+                .put("status", "instalado").put("capa", it.shots.firstOrNull() ?: "").put("instalado_em", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(pi.firstInstallTime))))
+        }
+        val dir = File(Catalog.userDir(), "Loja").apply { mkdirs() }
+        File(dir, "android-instalados.json").writeText(JSONObject().put("jogos", arr).toString(1))
     }
 
     // ---------------- Homebrew Hub ----------------
@@ -270,8 +386,8 @@ object Ports {
     }
 
     /** o port/jogo da Loja que instalou este app (para mostrar a arte dele em vez do ícone do app) */
-    fun itemFor(ctx: Context, pkg: String): Item? { val st = Store(ctx); return (dual + portsRom + ports + freeGames).firstOrNull { pkg in it.pkgs || st.portPkg(it.id) == pkg } }
-    fun allPkgs(ctx: Context): Set<String> { val st = Store(ctx); return (dual + portsRom + ports + freeGames).flatMap { it.pkgs + listOfNotNull(st.portPkg(it.id)) }.toSet() }
+    fun itemFor(ctx: Context, pkg: String): Item? { val st = Store(ctx); return (dual + portsRom + ports + droidGames).firstOrNull { pkg in it.pkgs || st.portPkg(it.id) == pkg } }
+    fun allPkgs(ctx: Context): Set<String> { val st = Store(ctx); return (dual + portsRom + ports + droidGames).flatMap { it.pkgs + listOfNotNull(st.portPkg(it.id)) }.toSet() }
 
     fun pkgOf(ctx: Context, it: Item): String? {
         val pm = ctx.packageManager

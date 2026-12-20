@@ -141,7 +141,7 @@ class App(val act: MainActivity) {
         val next = Opt(if (step == steps.lastIndex) "Começar" else "Continuar", "›") { nextStep() }
         val items = when (step) {
             0 -> listOf(Opt("🌐 Idioma", if (store.lang == "en") "‹ English ›" else "‹ Português ›", true) {
-                    store.lang = if (store.lang == "en") "pt" else "en"; Tr.en = store.lang == "en"; redraw() },
+                    store.lang = if (store.lang == "en") "pt" else "en"; Tr.en = store.lang == "en"; Ports.relangAndroid(); redraw() },
                 Opt("Nome do perfil", store.profileName.ifEmpty { "toque para escrever" }) { act.askName() })
             1 -> act.volumes().map { (name, root, free) ->
                 val dir = java.io.File(root, "ZallOS")
@@ -244,7 +244,7 @@ class App(val act: MainActivity) {
         "Visual" -> listOf(
             Opt("Tema", if (store.dark) "‹ Escuro ›" else "‹ Claro ›", true) { store.dark = !store.dark; Pal.dark = store.dark },
             Opt("Idioma", if (store.lang == "en") "‹ English ›" else "‹ Português ›", true) {
-                store.lang = if (store.lang == "en") "pt" else "en"; Tr.en = store.lang == "en"; redraw() },
+                store.lang = if (store.lang == "en") "pt" else "en"; Tr.en = store.lang == "en"; Ports.relangAndroid(); redraw() },
             Opt("Fundo", if (store.bgStyle == "liso") "‹ Liso (minimalista) ›" else "‹ Quadriculado ›", true) {
                 store.bgStyle = if (store.bgStyle == "liso") "grid" else "liso"; Pal.liso = store.bgStyle == "liso" },
             Opt("Cor de destaque", "‹ ${Pal.tints.getOrElse(Pal.tint) { Pal.tints[0] }.first} ›", true) { d -> Pal.tint = (Pal.tint + (if (d < 0) Pal.tints.size - 1 else 1)) % Pal.tints.size; store.tint = Pal.tint },
@@ -424,9 +424,9 @@ class App(val act: MainActivity) {
         when (r) {
             "UP" -> move(0, -1); "DOWN" -> move(0, 1); "LEFT" -> move(-1, 0); "RIGHT" -> move(1, 0)
             "A" -> confirm(); "B" -> back(); "START" -> start()
-            "SELECT" -> if (mode == Mode.MUSIC) { ZallMusic.repeatOne = !ZallMusic.repeatOne; say(if (ZallMusic.repeatOne) "Repetir esta música" else "Repetir desligado") }
+            "SELECT" -> if (mode == Mode.STORE && storeTab == Ports.Tab.ANDROID && !storeInfo) { Ports.droidByGenre = !Ports.droidByGenre; pi = 0; say(if (Ports.droidByGenre) "Ordem: por gênero" else "Ordem: por nome") } else if (mode == Mode.MUSIC) { ZallMusic.repeatOne = !ZallMusic.repeatOne; say(if (ZallMusic.repeatOne) "Repetir esta música" else "Repetir desligado") }
             "Y" -> if (mode == Mode.FILES) transfer(move = false) else if (mode == Mode.EMUS) { emuRows().getOrNull(ei)?.let { r -> r.pkg?.let { uninstall(it, r.emu.name) } ?: say("${r.emu.name} não está instalado") } } else if (mode == Mode.MUSIC) { ZallMusic.shuffle = !ZallMusic.shuffle; say(if (ZallMusic.shuffle) "Aleatório ligado" else "Aleatório desligado") } else if (mode == Mode.LIB) pickLibFilter((libFilter + 1) % filters().size) else if (mode == Mode.STORE) storeFilterGo(1) else fav()
-            "X" -> when (mode) { Mode.FILES -> filesX(); Mode.MUSIC -> musicX(); Mode.CHAT -> chatWrite(); Mode.APPS -> {}; Mode.MEDIA -> askSearch(); Mode.LIB -> act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", libQuery) { libQuery = it; li = 0; redraw() }; Mode.HOME -> openCfg(); else -> openAchievements() }
+            "X" -> when (mode) { Mode.STORE -> storeX(); Mode.FILES -> filesX(); Mode.MUSIC -> musicX(); Mode.CHAT -> chatWrite(); Mode.APPS -> {}; Mode.MEDIA -> askSearch(); Mode.LIB -> act.askText("Procurar na biblioteca", "nome do jogo (ex.: zelda)", libQuery) { libQuery = it; li = 0; redraw() }; Mode.HOME -> openCfg(); else -> openAchievements() }
             "L" -> if (mode == Mode.MUSIC) pickMusicTab((musicTab + 2) % 3) else if (mode == Mode.CHAT) chatRoomGo(-1) else if (mode == Mode.TROPHY) trophyTabGo(-1) else if (mode == Mode.STORE) storeTabGo(-1) else if (mode == Mode.LIB) pickLibSys(libSys - 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + optTabs.size - 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 2) % 3; mi = 0; found = null } else if (mode == Mode.LIST) { if (hub()) hubChip(-1) else move(-1, 0) }
             "R" -> if (mode == Mode.MUSIC) pickMusicTab((musicTab + 1) % 3) else if (mode == Mode.CHAT) chatRoomGo(1) else if (mode == Mode.TROPHY) trophyTabGo(1) else if (mode == Mode.STORE) storeTabGo(1) else if (mode == Mode.LIB) pickLibSys(libSys + 1) else if (mode == Mode.OPTIONS) { optTab = (optTab + 1) % optTabs.size; oi = 0 } else if (mode == Mode.MEDIA) { mediaTab = (mediaTab + 1) % 3; mi = 0; found = null } else if (mode == Mode.LIST) { if (hub()) hubChip(1) else move(1, 0) }
         }
@@ -485,7 +485,8 @@ class App(val act: MainActivity) {
             Mode.FILES -> { if (dx != 0) side = if (dx > 0) 1 else 0 else { val n = fileItems().size; if (n > 0) fi = (fi + dy).coerceIn(0, n - 1) } }
             Mode.MUSIC -> { if (dx > 0) ZallMusic.next() else if (dx < 0) ZallMusic.prev(); val n = musicRows().size; if (n > 0) mui = (mui + dy).coerceIn(0, n - 1) }
             Mode.CHAT -> { val n = Chat.list(chatRoom)?.size ?: 0; chatOff = (chatOff - dy).coerceIn(0, maxOf(0, n - 1)) }
-            Mode.STORE -> { val n = storeItems().size; if (n > 0) pi = (pi + dx + dy * 5).coerceIn(0, n - 1); storeLoad() }
+            Mode.STORE -> if (storeInfo) { val n = storeItem()?.shots?.size ?: 0; if (dx != 0 && n > 0) shotSel = (shotSel + dx + n) % n; if (dy != 0) descScroll = (descScroll + dy).coerceAtLeast(0) }
+                else { val n = storeItems().size; if (n > 0) pi = (pi + dx + dy * 5).coerceIn(0, n - 1); storeLoad() }
             Mode.MEDIA -> mi = (mi + dx + dy * mediaCols).coerceIn(0, maxOf(0, mediaList().size - 1))
             else -> {}
         }
@@ -509,7 +510,7 @@ class App(val act: MainActivity) {
                 startLaunch(g, e)
             }
             Mode.EMUS -> emuRows().getOrNull(ei)?.let { r -> if (r.emu.install == null) r.pkg?.let { p -> act.packageManager.getLaunchIntentForPackage(p)?.let { act.startActivity(it) } } else installEmus(listOf(r.emu)) }
-            Mode.STORE -> storeItem()?.let { storeAction(it) }
+            Mode.STORE -> storeItem()?.let { if (it.droid != null && !storeInfo) openInfo(it) else storeAction(it) }
             Mode.APPS -> openApp(ai)
             Mode.FILES -> fileItems().getOrNull(fi)?.run?.invoke(1)
             Mode.MUSIC -> musicA()
@@ -524,6 +525,7 @@ class App(val act: MainActivity) {
     }
 
     fun back() {
+        if (mode == Mode.STORE && storeInfo) { storeInfo = false; redraw(); return }
         if (achTopKey != null) { achTopKey = null; redraw(); return }
         if (mode == Mode.LIST && hub() && !store.hubCar) return   // no Hub a biblioteca é a tela principal: o B não sai dela
         if (mode == Mode.SETUP) { if (step > 0) { step--; oi = 0 }; return }
@@ -1074,10 +1076,27 @@ class App(val act: MainActivity) {
         }
     }
 
-    fun openStore() { mode = Mode.STORE; pi = 0; Thread { Ports.makeFolders(); Ports.scanFiles(act); act.runOnUiThread { redraw() } }.start(); storeLoad(); redraw() }
-    fun storeTabGo(d: Int) { val t = Ports.Tab.values(); storeTab = t[(storeTab.ordinal + d + t.size) % t.size]; storeFilter = 0; pi = 0; storeLoad() }
-    fun storeFilterGo(d: Int) { val n = Ports.filters(storeTab).size; if (n < 2) return; storeFilter = (storeFilter + d + n) % n; pi = 0; storeLoad() }
-    fun pickStoreTab(t: Ports.Tab) { storeTab = t; storeFilter = 0; pi = 0; storeLoad(); redraw() }
+    fun openStore() { mode = Mode.STORE; pi = 0; storeInfo = false; if (act.online()) Ports.refreshAndroid(act) { act.runOnUiThread { redraw() } }; Thread { Ports.makeFolders(); Ports.scanFiles(act); act.runOnUiThread { redraw() } }.start(); storeLoad(); redraw() }
+    /** tela de detalhes de um jogo Android (fotos grandes, ficha técnica, instalar / jogar / desinstalar) */
+    var storeInfo = false; var shotSel = 0; var descScroll = 0
+    fun openInfo(p: Ports.Item) { storeInfo = true; shotSel = 0; descScroll = 0; Ports.resolvePack(p) { act.runOnUiThread { redraw() } }; redraw() }
+    fun storeX() {
+        val p = storeItem() ?: return
+        if (p.droid == null) { openAchievements(); return }
+        val pkg = p.pkgs.firstOrNull { Ports.droidInstalled.contains(it) } ?: Ports.pkgOf(act, p)
+        if (pkg == null) { if (!storeInfo) openInfo(p) else say("${p.name} não está instalado"); return }
+        askUninstall(p, pkg)
+    }
+    /** desinstala pelo Android, depois de avisar o que acontece com os saves */
+    fun askUninstall(p: Ports.Item, pkg: String) {
+        act.confirm("Desinstalar ${p.name}?",
+            "O Android remove o jogo e os dados guardados dentro dele (saves e configurações), a não ser que o próprio jogo tenha backup na nuvem ou numa pasta sua. Seus outros jogos, emuladores e o ZallOS não são afetados.",
+            "Desinstalar") { uninstall(pkg, p.name) }
+    }
+
+    fun storeTabGo(d: Int) { if (storeInfo) return; val t = Ports.Tab.values(); storeTab = t[(storeTab.ordinal + d + t.size) % t.size]; storeFilter = 0; pi = 0; storeLoad() }
+    fun storeFilterGo(d: Int) { if (storeInfo) return; val n = Ports.filters(storeTab).size; if (n < 2) return; storeFilter = (storeFilter + d + n) % n; pi = 0; storeLoad() }
+    fun pickStoreTab(t: Ports.Tab) { storeInfo = false; storeTab = t; storeFilter = 0; pi = 0; storeLoad(); redraw() }
     fun pickStoreFilter(f: Int) { storeFilter = f; pi = 0; storeLoad(); redraw() }
     /** homebrew: carrega mais quando chega perto do fim da lista */
     fun storeLoad() {
@@ -1109,6 +1128,7 @@ class App(val act: MainActivity) {
         }
         Ports.pkgOf(act, p)?.let { pkg -> startLaunch(Game(p.name, "", "and", pkg), null); return }
         if (installing != null) return
+        if (p.droid != null) { installDroid(p); return }
         if (!act.online()) { say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
         if (!Installer.canInstall(act)) { say("Permita que o ZallOS instale apps e aperte A de novo"); Installer.askPermission(act); return }
         installing = "Procurando ${p.name}…"; redraw()
@@ -1118,6 +1138,20 @@ class App(val act: MainActivity) {
                 Installer.installUrl(act, Ports.downloadUrl(p), p.name, "port-" + p.id, onPkg = { store.setPortPkg(p.id, it) }) { msg -> act.runOnUiThread { installing = msg; redraw() } }
             }.getOrElse { "Falha ao baixar o ${p.name}: ${it.message}" }
             act.runOnUiThread { installing = null; err?.let(::say); redraw() }
+        }.start()
+    }
+
+    /** jogo Android da Loja: baixa da origem oficial, confere hash/assinatura/pacote e manda o Android instalar (ele pede confirmação) */
+    private fun installDroid(p: Ports.Item) {
+        if (!act.online()) { say("Sem internet. Conecte o Wi-Fi em Opções › Wi-Fi"); return }
+        if (!Installer.canInstall(act)) { say("Permita que o ZallOS instale apps e aperte A de novo"); Installer.askPermission(act); return }
+        installing = "Procurando ${p.name}…"; redraw()
+        Thread {
+            val err = runCatching {
+                val pk = Ports.pack(p) ?: Ports.packOf(p)
+                Installer.installUrl(act, pk.url, p.name, "loja-" + p.id, onPkg = { store.setPortPkg(p.id, it) }, check = { apk -> Ports.verify(act, p, pk, apk) }) { msg -> act.runOnUiThread { installing = msg; redraw() } }
+            }.getOrElse { "Falha ao baixar ${p.name}: ${it.message}" }
+            act.runOnUiThread { installing = null; err?.let { Sfx.play(Sfx.S.ERROR); say(it) }; redraw() }
         }.start()
     }
 

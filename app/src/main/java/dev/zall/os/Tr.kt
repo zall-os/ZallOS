@@ -26,6 +26,17 @@ object Tr {
 
     private val dict: Map<String, String> = linkedMapOf(
         // frases longas
+        "O Android remove o jogo e os dados guardados dentro dele (saves e configurações), a não ser que o próprio jogo tenha backup na nuvem ou numa pasta sua. Seus outros jogos, emuladores e o ZallOS não são afetados." to "Android removes the game and the data stored inside it (saves and settings), unless the game itself backs up to the cloud or to a folder of yours. Your other games, emulators and ZallOS are not affected.",
+        "Permita que o ZallOS instale apps e aperte A de novo" to "Allow ZallOS to install apps and press A again",
+        "tamanho diferente do oficial" to "size differs from the official file", "arquivo diferente do oficial (hash)" to "file differs from the official one (hash)",
+        "o arquivo não é um APK válido" to "the file is not a valid APK", "o APK é de outro app" to "the APK belongs to another app", "assinatura diferente da oficial" to "signature differs from the official one",
+        "não achei o APK no GitHub" to "couldn't find the APK on GitHub", "Ainda não testado no RG DS" to "Not tested on the RG DS yet", "✓ Testado no RG DS" to "✓ Tested on the RG DS",
+        "Funciona com ressalvas" to "Works with caveats", "Não funciona no RG DS" to "Doesn't work on the RG DS", "carregando a foto…" to "loading picture…",
+        "Ordem: por gênero" to "Sort: by genre", "Ordem: por nome" to "Sort: by name", "Por gênero" to "By genre", "Por nome" to "By name",
+        " ou mais novo" to " or newer", "consultando…" to "checking…", "JOGOS ANDROID" to "ANDROID GAMES", "não está instalado" to "is not installed",
+        "Procurando " to "Looking up ", "Conferindo " to "Checking ", "Desinstalar" to "Uninstall", "Detalhes" to "Details", "Instalados" to "Installed", "Instalado" to "Installed",
+        "Instalar" to "Install", "Fotos" to "Pictures", "Tamanho" to "Size", "Versão" to "Version", "Idiomas" to "Languages", "Controles" to "Controls", "Gênero" to "Genre",
+        "Origem" to "Source", "Licença" to "License", "código:" to "code:", "testada:" to "tested:", "Estratégia" to "Strategy", "Corrida" to "Racing", "Plataforma" to "Platformer",
         "1. Toque em Liberar e ligue o ZallOS.\n2. Se o botão estiver cinza (\"configuração restrita\"): Configurações › Apps › ZallOS › ⋮ (canto de cima) › Permitir configurações restritas, e tente de novo" to "1. Tap Allow and turn ZallOS on.\n2. If the switch is grey (\"restricted setting\"): Settings › Apps › ZallOS › ⋮ (top corner) › Allow restricted settings, then try again",
         "A senha não é guardada: o ZallOS só guarda o token de acesso que o RetroAchievements devolve" to "Your password isn't stored: ZallOS only keeps the access token RetroAchievements sends back",
         "A › Baixar para o console: baixa da página do autor e já põe na sua lista" to "A › Download to console: gets it from the author's page and adds it to your list",
@@ -457,7 +468,7 @@ object Tr {
         "♫ tocando o tema do jogo" to "♫ playing the game's theme",
         "Todos os seus jogos" to "All your games",
         "Loja de jogos grátis" to "Free games store",
-        "2 Telas · Ports de PC · Homebrew, com fotos" to "Dual screen · PC ports · Homebrew, with screenshots",
+        "2 Telas · Ports de PC · Android · Homebrew" to "Dual screen · PC ports · Android · Homebrew",
         "2 Telas · Ports de PC · Homebrew" to "Dual screen · PC ports · Homebrew",
         "Apps do ZallOS" to "ZallOS apps",
         "APPS DO ZALLOS" to "ZALLOS APPS",

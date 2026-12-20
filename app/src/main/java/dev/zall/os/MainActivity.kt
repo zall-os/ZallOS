@@ -41,6 +41,8 @@ class MainActivity : Activity() {
         Launcher.appCtx = applicationContext
         Catalog.base = getSharedPreferences("zallos", MODE_PRIVATE).getString("base_dir", "")?.takeIf { it.isNotEmpty() }?.let { java.io.File(it) }
         Catalog.load(this)
+        Ports.loadAndroid(this)
+        Thread { Installer.cleanCache(this) }.start()
         Ui.init(this)
         app = App(this)
         Art.onLoaded = { runOnUiThread { app.redraw() } }
@@ -50,7 +52,7 @@ class MainActivity : Activity() {
         // 0.17: "media" virou "Capas" (mesmo conteúdo)
         runCatching { val u = Catalog.userDir(); val old = java.io.File(u, "media"); val new = java.io.File(u, "Capas")
             if (old.isDirectory && !new.exists()) old.renameTo(new) }
-        Tr.en = app.store.lang == "en"; Pal.dark = app.store.dark; Pal.liso = app.store.bgStyle == "liso"
+        Tr.en = app.store.lang == "en"; Ports.relangAndroid(); Pal.dark = app.store.dark; Pal.liso = app.store.bgStyle == "liso"
         Sfx.enabled = app.store.sounds; Sfx.init()
         topView = TopView(this, app)
         bottomView = BottomView(this, app)
@@ -394,6 +396,7 @@ class MainActivity : Activity() {
             // 0.3: os fundos antigos eram imagens de gameplay; apaga uma vez para usar a arte do jogo
             if (!app.store.flag("bg_v3")) { runCatching { java.io.File(Catalog.userDir(), "Capas").listFiles()?.forEach { java.io.File(it, "backgrounds").deleteRecursively() } }; app.store.setFlag("bg_v3") }
             val found = runCatching { Scanner.scan(this, app.store.roots(this)) }.getOrDefault(emptyMap())
+            Ports.syncRegistry(this)
             runOnUiThread {
                 // ao ligar o console o cartão demora a montar: sem jogos, tenta de novo por ~20 s antes de entrar
                 val roms = found.keys.any { it != "and" }

@@ -283,7 +283,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             else Art.system(context, t.id)?.let { ui.fit(c, it, 210f, 120f + fl, 220f, 200f) })
             ?: ui.txt(c, t.short, 320f, 250f + fl, 90f, Pal.text, align = android.graphics.Paint.Align.CENTER)
         val n = app.list(t.id).size
-        val info = pill ?: when (t.id) { "opt" -> "Ajustes do ZallOS"; "lib" -> "Últimas conquistas e progresso por jogo"; "store" -> "2 Telas · Ports de PC · Homebrew"
+        val info = pill ?: when (t.id) { "opt" -> "Ajustes do ZallOS"; "lib" -> "Últimas conquistas e progresso por jogo"; "store" -> "2 Telas · Ports de PC · Android · Homebrew"
             else -> ui.games(n) + (Catalog.sys(t.id)?.let { s -> Launcher.emuFor(app.store, s)?.let { " · ${it.name}" } } ?: "") }
         val iw = ui.width(info, 14f, 800) + 36f
         ui.round(c, 320f - iw / 2, 376f, iw, 36f, 18f, Pal.glass); ui.border(c, 320f - iw / 2, 376f, iw, 36f, 18f, Pal.edge, 1f)
@@ -728,11 +728,28 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
 
     /** Loja na tela de cima: foto grande (ou capa gerada), nome, autor, etiquetas, descrição / passo a passo e o botão BAIXAR */
     private var shotI = 0; private var shotAt = 0L; private var shotItem = ""
+
+    /** detalhes de um jogo Android: a foto escolhida em tela cheia, sem cortar, com o nome e a posição */
+    private fun storeGallery(c: Canvas, it: Ports.Item) {
+        val W = 640f; val H = height / ui.u
+        val redraw = { post { invalidate() }; Unit }
+        val i = app.shotSel.coerceIn(0, it.shots.size - 1)
+        val b = StoreArt.shot(it, i, redraw)
+        if (b != null) {
+            val k = minOf(width.toFloat() / b.width, (height - ui.s(40f)) / b.height)
+            val bw = b.width * k; val bh = b.height * k; val x0 = (width - bw) / 2; val y0 = ui.s(36f) + (height - ui.s(40f) - bh) / 2
+            c.drawBitmap(b, null, android.graphics.RectF(x0, y0, x0 + bw, y0 + bh), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        } else { ui.txt(c, "carregando a foto…", W / 2, H / 2, 13f, 0xFFBDB9C9.toInt(), align = android.graphics.Paint.Align.CENTER, weight = 700); postInvalidateDelayed(300) }
+        ui.txt(c, it.name.uppercase(), 24f, 26f, 12f, 0xFFFF7AB8.toInt(), weight = 900, spacing = 2f, maxW = 440f)
+        ui.txt(c, "${i + 1} / ${it.shots.size}", W - 24f, 26f, 12f, 0xFFBDB9C9.toInt(), align = android.graphics.Paint.Align.RIGHT, weight = 800)
+        postInvalidateDelayed(200)
+    }
     private fun storeTop(c: Canvas) {
         val W = 640f; val H = height / ui.u
         val it = app.storeItem()
         c.drawColor(0xFF121118.toInt())
         if (it == null) { bannerOf(c, "Loja", if (app.storeTab == Ports.Tab.HOMEBREW) "Carregando o Homebrew Hub…" else "", 0xFF20A4B8.toInt(), "store"); return }
+        if (app.storeInfo && it.shots.isNotEmpty()) { storeGallery(c, it); return }
         if (it.id != shotItem) { shotItem = it.id; shotI = 0; shotAt = System.currentTimeMillis() }
         if (it.shots.size > 1 && System.currentTimeMillis() - shotAt > 3500) { shotI = (shotI + 1) % it.shots.size; shotAt = System.currentTimeMillis() }
         val redraw = { post { invalidate() }; Unit }
@@ -750,7 +767,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         ui.fill.color = 0x66000000; c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ui.fill)
 
         // cabeçalho
-        val head = "LOJA · " + when (app.storeTab) { Ports.Tab.DUAL -> "2 TELAS"; Ports.Tab.SINGLE -> if (it.free) "JOGOS LIVRES" else "PORTS DE PC"; Ports.Tab.HOMEBREW -> "HOMEBREW HUB" }
+        val head = "LOJA · " + when (app.storeTab) { Ports.Tab.DUAL -> "2 TELAS"; Ports.Tab.SINGLE -> if (it.free) "JOGOS LIVRES" else "PORTS DE PC"; Ports.Tab.HOMEBREW -> "HOMEBREW HUB"; Ports.Tab.ANDROID -> "JOGOS ANDROID" }
         ui.txt(c, head, 24f, 36f, 12f, 0xFFFF7AB8.toInt(), weight = 900, spacing = 2f)
         val tag = when { it.src is Ports.Src.Rom -> "grátis e liberado pelo autor"; it.free -> "grátis e de código aberto"; else -> "usa os arquivos do seu jogo" }
         val tgw = ui.width(tag, 11f, 700) + 18f

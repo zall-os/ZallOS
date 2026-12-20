@@ -151,7 +151,10 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
                     when { r?.kind == "track" && app.musicTab == 1 && app.musicOpen != null -> "X" to "Tirar"; r?.kind == "track" -> "X" to "+ Playlist"; r?.kind == "pl" -> "X" to "Apagar"; else -> null },
                     "←→" to "Pular", "L/R" to "Aba", "B" to "Voltar") }
             App.Mode.CHAT -> listOf("A" to "Escrever", "↑↓" to "Rolar", "L/R" to "Sala", "B" to "Voltar")
-            App.Mode.STORE -> listOfNotNull("A" to (if (app.storeItem()?.let { Ports.installed(context, it) } == true) "Jogar" else "Baixar"), "L/R" to "Aba", if (Ports.filters(app.storeTab).size > 1) "Y" to "Filtro" else null, "B" to "Voltar")
+            App.Mode.STORE -> { val it0 = app.storeItem(); val inst = it0?.let { Ports.installed(context, it) } == true
+                if (app.storeInfo) listOfNotNull("A" to (if (inst) "Jogar" else "Instalar"), if (inst) "X" to "Desinstalar" else null, if ((it0?.shots?.size ?: 0) > 1) "◀▶" to "Fotos" else null, "B" to "Voltar")
+                else if (it0?.droid != null) listOfNotNull("A" to "Detalhes", if (inst) "X" to "Desinstalar" else null, "Y" to "Filtro", "SELECT" to (if (Ports.droidByGenre) "Por nome" else "Por gênero"), "B" to "Voltar")
+                else listOfNotNull("A" to (if (inst) "Jogar" else "Baixar"), "L/R" to "Aba", if (Ports.filters(app.storeTab).size > 1) "Y" to "Filtro" else null, "B" to "Voltar") }
         }
         var x = 14f
         if (Pal.hub && list.isNotEmpty()) {
@@ -627,7 +630,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
             ui.round(c, cx, cy, cw, 210f, 24f, glass); glowBorder(c, cx, cy, cw, 210f, 24f, 2f)
             symbol("store", ui.s(72f).toInt())?.let { bm -> c.drawBitmap(bm, ui.s(320f) - bm.width / 2f, ui.s(cy + 64f) - bm.height / 2f, logoPaint) }
             ui.txt(c, "Loja de jogos grátis", 320f, cy + 132f, 22f, Pal.text, align = Paint.Align.CENTER, weight = 900)
-            ui.txt(c, "2 Telas · Ports de PC · Homebrew, com fotos", 320f, cy + 156f, 12f, soft, align = Paint.Align.CENTER, weight = 600)
+            ui.txt(c, "2 Telas · Ports de PC · Android · Homebrew", 320f, cy + 156f, 12f, soft, align = Paint.Align.CENTER, weight = 600)
             val bw = 150f
             ui.round(c, 320f - bw / 2, cy + 170f, bw, 30f, 15f, teal)
             ui.txt(c, "A  Abrir a loja", 320f, cy + 190f, 13f, 0xFF101216.toInt(), align = Paint.Align.CENTER, weight = 900)
@@ -1178,15 +1181,21 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
     /** Loja: abas (2 Telas · 1 Tela · Homebrew) em chips, filtros e uma grade de capas quadradas */
     private fun store(c: Canvas) {
         darkBg(c)
+        if (app.storeInfo) { app.storeItem()?.let { storeInfo(c, it); return } }
         val tabs = Ports.Tab.values()
         tabBar(c, tabs.map { it.label }, tabs.map { it.icon }, tabs.map { t -> when (t) { Ports.Tab.HOMEBREW -> Ports.hbTotal(0)?.toString() ?: ""; else -> Ports.list(t).size.toString() } },
             app.storeTab.ordinal) { app.pickStoreTab(tabs[it]) }
 
         // ---- filtros ----
         val fs = Ports.filters(app.storeTab)
-        var fx = 16f; val fy = 94f
+        val fy = 94f
+        // filtros que não cabem: a fileira anda para o filtro escolhido ficar à vista
+        val ws = fs.map { ui.width(it, 12f, 700) + 24f }
+        val selEnd = 16f + ws.take(app.storeFilter + 1).sum() + 6f * app.storeFilter
+        var fx = 16f - maxOf(0f, selEnd - 560f)
         if (fs.size > 1) fs.forEachIndexed { i, f ->
-            val w = ui.width(f, 12f, 700) + 24f
+            val w = ws[i]
+            if (fx < 8f) { fx += w + 6f; return@forEachIndexed }
             if (fx + w > 624f) return@forEachIndexed
             val on = i == app.storeFilter
             ui.round(c, fx, fy, w, 28f, 14f, if (on) Pal.accent else glass); if (!on) ui.border(c, fx, fy, w, 28f, 14f, glassHi, 1f)
@@ -1234,6 +1243,52 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         if (Ports.hbBusy()) postInvalidateDelayed(300)
     }
     private var storeSelGi = -1; private var storeSelAt = 0L
+
+    /** detalhes de um jogo Android: capa, ficha técnica, compatibilidade com o RG DS, origem e licença */
+    private fun storeInfo(c: Canvas, it: Ports.Item) {
+        val d = it.droid ?: return
+        val redraw = { post { invalidate() }; Unit }
+        val inst = Ports.installed(context, it)
+        // cabeçalho: capa, nome, autor e selos
+        StoreArt.art(ui, c, it, 16f, 44f, 112f, 63f, 10f, redraw, name = false, shotIndex = 0)
+        ui.txt(c, it.name, 140f, 60f, 18f, Pal.text, maxW = 440f, weight = 900)
+        ui.txt(c, "por " + it.by, 140f, 76f, 11f, soft, maxW = 440f, weight = 600)
+        var cx = 140f
+        fun chip(t: String, col: Int, fg: Int = Color.WHITE) { val w = ui.width(t, 10f, 800) + 16f; if (cx + w > 624f) return
+            ui.round(c, cx, 84f, w, 20f, 10f, col); ui.txt(c, t, cx + w / 2, 98f, 10f, fg, align = Paint.Align.CENTER, weight = 800); cx += w + 6f }
+        val (st, stc) = when (d.rgds) { "ok" -> "✓ Testado no RG DS" to 0xFF21B573.toInt(); "parcial" -> "Funciona com ressalvas" to 0xFFF28C1E.toInt()
+            "nao" -> "Não funciona no RG DS" to 0xFFE0464E.toInt(); else -> "Ainda não testado no RG DS" to 0xFF6B7280.toInt() }
+        chip(st, stc)
+        if (it.pt) chip("PT-BR", 0xFF129B4A.toInt())
+        if (inst) chip("Instalado", Pal.accent, 0xFF101216.toInt())
+        // descrição (↑↓ rola)
+        ui.round(c, 16f, 114f, 608f, 104f, 12f, glass); ui.border(c, 16f, 114f, 608f, 104f, 12f, glassHi, 1f)
+        c.save(); c.clipRect(0f, ui.s(118f), width.toFloat(), ui.s(214f))
+        val y0 = 134f - app.descScroll * 16f
+        val n = ui.wrapDown(c, it.desc, 30f, y0, 12f, Pal.text, 580f, 16f, 600, 30)
+        if (d.note.isNotEmpty()) ui.wrapDown(c, d.note, 30f, y0 + n * 16f + 8f, 11f, soft, 580f, 15f, 600, 30)
+        c.restore()
+        // ficha técnica em duas colunas
+        val pk = Ports.pack(it)
+        val mb = pk?.size?.takeIf { s -> s > 0 }?.let { s -> String.format(java.util.Locale.US, "%.1f MB", s / 1e6) }
+        val rows = listOf(
+            "Versão" to (pk?.version ?: "consultando…") + (if (d.tested.isNotEmpty()) " (testada: ${d.tested})" else ""),
+            "Tamanho" to (mb ?: if (pk == null) "consultando…" else "—"),
+            "Android" to (if (d.minAndroid.isNotEmpty()) d.minAndroid + " ou mais novo" else "—"),
+            "Idiomas" to d.langs.joinToString(", "),
+            "Controles" to d.controls,
+            "Gênero" to it.genre,
+            "Origem" to d.origin + " · " + d.page.removePrefix("https://"),
+            "Licença" to it.license + " · código: " + d.source.removePrefix("https://"))
+        var ry = 238f
+        for ((k, v) in rows) {
+            ui.txt(c, k, 20f, ry, 11f, soft, weight = 800)
+            ui.txt(c, v, 110f, ry, 11f, Pal.text, maxW = 510f, weight = 600)
+            ry += 19f
+        }
+        app.installing?.let { msg -> ui.txt(c, msg, 320f, H - 58f, 12f, Pal.accent, align = Paint.Align.CENTER, maxW = 600f, weight = 800) }
+        if (pk == null) postInvalidateDelayed(500)
+    }
 
     /** durante o jogo na tela de cima: tempo, salvar/carregar estado (RetroArch) e conquistas */
     private fun play(c: Canvas) {
