@@ -356,7 +356,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         val now = System.currentTimeMillis()
         ui.round(c, x, y + 3f, w, h, 18f, 0x40000000)
         ui.fill.color = -0x1000000
-        ui.fill.shader = android.graphics.LinearGradient(ui.s(x), 0f, ui.s(x + w), 0f, 0xFF7B5CFF.toInt(), 0xFFE0559E.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        ui.fill.shader = android.graphics.LinearGradient(ui.s(x), 0f, ui.s(x + w), 0f, Pal.playFrom, Pal.playTo, android.graphics.Shader.TileMode.CLAMP)
         c.drawRoundRect(android.graphics.RectF(ui.s(x), ui.s(y), ui.s(x + w), ui.s(y + h)), ui.s(18f), ui.s(18f), ui.fill); ui.fill.shader = null
         // losango branco com o "play" em pixels roxo
         val d = minOf(h - 14f, 52f); val cx = x + 14f + d / 2; val cy = y + h / 2
@@ -365,7 +365,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         c.drawRoundRect(android.graphics.RectF(ui.s(cx - hh), ui.s(cy - hh), ui.s(cx + hh), ui.s(cy + hh)), ui.s(hh * .35f), ui.s(hh * .35f), ui.fill)
         c.restore()
         val tri = arrayOf("1000", "1100", "1110", "1111", "1110", "1100", "1000"); val p = d * .075f
-        ui.fill.color = 0xFF7B5CFF.toInt()
+        ui.fill.color = Pal.playFrom
         tri.forEachIndexed { yy, row -> row.forEachIndexed { xx, v -> if (v == '1') { val px = cx - 1.6f * p + xx * p; val py = cy - 3.5f * p + yy * p; c.drawRect(ui.s(px), ui.s(py), ui.s(px + p), ui.s(py + p), ui.fill) } } }
         val tx = x + 24f + d
         ui.txt(c, "JOGAR", tx, cy + 3f, 22f, Color.WHITE, weight = 900)
@@ -472,10 +472,10 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         // JOGAR
         ui.round(c, px, py + 3f, pw, ph, ph / 2, 0x40000000)
         ui.fill.color = -0x1000000
-        ui.fill.shader = android.graphics.LinearGradient(ui.s(px), 0f, ui.s(px + pw), 0f, 0xFF7B5CFF.toInt(), 0xFFE0559E.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        ui.fill.shader = android.graphics.LinearGradient(ui.s(px), 0f, ui.s(px + pw), 0f, Pal.playFrom, Pal.playTo, android.graphics.Shader.TileMode.CLAMP)
         c.drawRoundRect(android.graphics.RectF(ui.s(px), ui.s(py), ui.s(px + pw), ui.s(py + ph)), ui.s(ph / 2), ui.s(ph / 2), ui.fill); ui.fill.shader = null
         ui.round(c, px + 10f, py + ph / 2 - 15f, 30f, 30f, 15f, Color.WHITE)
-        ui.txt(c, "A", px + 25f, py + ph / 2 + 6f, 15f, 0xFF7B5CFF.toInt(), align = android.graphics.Paint.Align.CENTER, weight = 900)
+        ui.txt(c, "A", px + 25f, py + ph / 2 + 6f, 15f, Pal.playFrom, align = android.graphics.Paint.Align.CENTER, weight = 900)
         ui.txt(c, "JOGAR", px + 52f, py + ph / 2 + 8f, 21f, Color.WHITE, weight = 900)
         val tri = arrayOf("1000", "1100", "1110", "1111", "1110", "1100", "1000"); val p = 3.5f
         ui.fill.color = Color.WHITE
@@ -804,10 +804,10 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         ui.wrapDown(c, info, 24f, py + 20f, 11f, 0xFFBDB9C9.toInt(), px - 40f, 14f, 600, 2)
         ui.round(c, px, py + 3f, pw, ph, ph / 2, 0x40000000)
         ui.fill.color = -0x1000000
-        ui.fill.shader = android.graphics.LinearGradient(ui.s(px), 0f, ui.s(px + pw), 0f, if (installed) 0xFF1FA463.toInt() else 0xFF7B5CFF.toInt(), if (installed) 0xFF5ED6C6.toInt() else 0xFFE0559E.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        ui.fill.shader = android.graphics.LinearGradient(ui.s(px), 0f, ui.s(px + pw), 0f, if (installed) Pal.playFrom else 0xFF7B5CFF.toInt(), if (installed) Pal.playTo else 0xFFE0559E.toInt(), android.graphics.Shader.TileMode.CLAMP)
         c.drawRoundRect(android.graphics.RectF(ui.s(px), ui.s(py), ui.s(px + pw), ui.s(py + ph)), ui.s(ph / 2), ui.s(ph / 2), ui.fill); ui.fill.shader = null
         ui.round(c, px + 10f, py + ph / 2 - 15f, 30f, 30f, 15f, Color.WHITE)
-        ui.txt(c, "A", px + 25f, py + ph / 2 + 6f, 15f, if (installed) 0xFF1FA463.toInt() else 0xFF7B5CFF.toInt(), align = android.graphics.Paint.Align.CENTER, weight = 900)
+        ui.txt(c, "A", px + 25f, py + ph / 2 + 6f, 15f, if (installed) Pal.playFrom else 0xFF7B5CFF.toInt(), align = android.graphics.Paint.Align.CENTER, weight = 900)
         ui.txt(c, if (installed) "JOGAR" else "BAIXAR", px + 52f, py + ph / 2 + 8f, 20f, Color.WHITE, weight = 900)
         app.installing?.let { msg -> ui.txt(c, msg, W - 24f, py - 10f, 11f, Pal.text, maxW = 400f, align = android.graphics.Paint.Align.RIGHT, weight = 700) }
         postInvalidateDelayed(if (app.moving()) 300 else 40)
@@ -876,7 +876,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         // JOGAR (segmento em destaque)
         val px = x + w - playW - 5f; val py = y + 5f; val ph = h - 10f
         ui.fill.color = -0x1000000
-        ui.fill.shader = android.graphics.LinearGradient(ui.s(px), 0f, ui.s(px + playW), 0f, 0xFF7B5CFF.toInt(), 0xFFE0559E.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        ui.fill.shader = android.graphics.LinearGradient(ui.s(px), 0f, ui.s(px + playW), 0f, Pal.playFrom, Pal.playTo, android.graphics.Shader.TileMode.CLAMP)
         c.drawRoundRect(android.graphics.RectF(ui.s(px), ui.s(py), ui.s(px + playW), ui.s(py + ph)), ui.s(ph / 2), ui.s(ph / 2), ui.fill); ui.fill.shader = null
         // brilho que passa de vez em quando
         val t = (System.currentTimeMillis() % 3200L) / 1100f
@@ -885,7 +885,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
             ui.fill.color = -0x1000000
             ui.fill.shader = android.graphics.LinearGradient(ui.s(gx - 20f), 0f, ui.s(gx + 20f), 0f, intArrayOf(0x00FFFFFF, 0x50FFFFFF, 0x00FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
             c.drawRect(ui.s(gx - 20f), ui.s(py), ui.s(gx + 20f), ui.s(py + ph), ui.fill); ui.fill.shader = null; c.restore() }
-        keyRound(c, px + 22f, py + ph / 2, "A", Color.WHITE, 0xFF7B5CFF.toInt())
+        keyRound(c, px + 22f, py + ph / 2, "A", Color.WHITE, Pal.playFrom)
         ui.txt(c, "JOGAR", px + 42f, py + ph / 2 + 7f, 19f, Color.WHITE, weight = 900)
         // "play" em pixels no fim do botão
         val tri = arrayOf("1000", "1100", "1110", "1111", "1110", "1100", "1000"); val p = 3f

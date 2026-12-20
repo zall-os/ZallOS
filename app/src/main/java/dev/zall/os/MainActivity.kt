@@ -338,8 +338,9 @@ class MainActivity : Activity() {
         super.onResume()
         if (app.mode == App.Mode.PLAY) return   // o jogo segue na tela de cima
         app.store.finishSession()   // voltou do jogo: soma o tempo jogado
-        // voltou do jogo de duas telas: fecha o emulador (ele já está em segundo plano)
-        // (não abre mais a tela de Forçar parada ao voltar: o emulador já saiu pelo menu dele)
+        // voltou do jogo de duas telas (SeedlessDS): o emulador fica escondido; fecha se não estiver mais na tela
+        // (espera o jogo ter aberto de verdade: na abertura o ZallOS volta por um instante)
+        if (System.currentTimeMillis() - app.launchAt > 8000) app.closeLeftover(app.openPkg)
         app.openPkg = null; app.ownActivity = false
         if (app.mode == App.Mode.CHAT) { app.mode = App.Mode.APPS; Chat.onAny = null }   // saiu da Comunidade
         if (app.rescanOnResume) { app.rescanOnResume = false; app.afterUninstall(); rescan(); if (app.mode == App.Mode.EMUS) app.loadEmuExtra() }
@@ -502,9 +503,9 @@ class MainActivity : Activity() {
                 Closer.arm(pkg)
                 val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                // abre na tela de cima (onde o jogo estava), para a de baixo continuar no ZallOS
-                val d = otherDisplay()?.displayId
-                runCatching { if (d != null) startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(d).toBundle()) else startActivity(i) }
+                // abre na tela de baixo, por cima do ZallOS: na de cima o painel do ZallOS cobria a tela de
+                // Configurações e o atalho não conseguia tocar em "Forçar parada"
+                runCatching { startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle()) }
             }
         }.start()
     }

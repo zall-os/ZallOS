@@ -84,6 +84,8 @@ class Store(ctx: Context) {
     fun emuTag(emu: String): String? = p.getString("emutag_$emu", null)
     fun setEmuTag(emu: String, tag: String) = p.edit().putString("emutag_$emu", tag).apply()
     fun flag(k: String) = p.getBoolean("flag_$k", false)
+    /** pasta de jogos de DS da última vez que o SeedlessDS abriu um jogo (para avisar quando mudar) */
+    var seedlessDir: String? get() = p.getString("seedless_dir3", null); set(v) { p.edit().putString("seedless_dir3", v).apply() }
     fun setFlag(k: String) = p.edit().putBoolean("flag_$k", true).apply()
 
     /** chave grátis da API do SteamGridDB (opcional): mais capas, logos e artes de fundo */

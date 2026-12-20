@@ -668,6 +668,19 @@ class App(val act: MainActivity) {
         }
     }
 
+    /**
+     * Saiu do jogo pelo menu do emulador: o Android deixa o emulador rodando escondido (DuckStation, PPSSPP,
+     * SeedlessDS…). Com "Fechar o emulador ao sair do jogo" ligado, fecha de vez — só se ele não estiver mais
+     * em nenhuma tela. O RetroArch fica de fora: o Quit dele já encerra o app.
+     */
+    fun closeLeftover(pkg: String?) {
+        if (pkg == null || !store.closeEmu || "retroarch" in pkg) { pkg?.let { if ("retroarch" in it) markClosed(it) }; return }
+        act.window.decorView.postDelayed({
+            if (mode == Mode.PLAY || Closer.instance?.hasWindow(pkg) != false) return@postDelayed
+            closingUntil = System.currentTimeMillis() + 5000; act.closeApp(pkg); markClosed(pkg)
+        }, 1500)
+    }
+
     fun closeOpen() { openPkg?.let { closingUntil = System.currentTimeMillis() + 5000; act.closeApp(it); markClosed(it) }; openPkg = null }
 
     /** enquanto um emulador está sendo fechado, o próximo jogo espera (senão o fechamento pegava o jogo novo) */
@@ -691,6 +704,18 @@ class App(val act: MainActivity) {
     }
 
     private fun reallyLaunch(g: Game, e: Emu?) {
+        // SeedlessDS só abre jogos de pastas da biblioteca dele: na primeira vez, e sempre que os jogos de DS
+        // mudarem de pasta, explica antes de abrir (depois o jogo cobre a tela e o aviso não aparece)
+        if (g.pkg == null && e?.id == "seedlessds") { val dir = java.io.File(g.path).parentFile?.path
+            if (dir != null && dir != store.seedlessDir) {
+                val zall = Catalog.userDir().name; val folder = generateSequence(java.io.File(dir)) { it.parentFile }.firstOrNull { it.name.equals(zall, true) }?.name ?: java.io.File(dir).name
+                // aparece um instante depois: o mesmo aperto do A que abriu o jogo não confirma o aviso sem querer
+                act.window.decorView.postDelayed({ TrDialog(act).setTitle("SeedlessDS")
+                    .setMessage("O SeedlessDS só abre jogos de pastas que estão na Biblioteca dele.\n\nSe ele disser \"Can't open game\": toque em OPEN LIBRARY, adicione a pasta \"$folder\" e abra o jogo de novo. É uma vez só e vale para todas as pastas dentro dela.")
+                    .setPositiveButton("Abrir o jogo") { _, _ -> store.seedlessDir = dir; reallyLaunch(g, e) }
+                    .setNegativeButton("Agora não", null).show() }, 400)
+                return
+            } }
         launching = g; launchAt = System.currentTimeMillis(); mode = Mode.LAUNCH; playEmu = e
         Sfx.play(Sfx.S.LAUNCH)
         val wait = (closingUntil - System.currentTimeMillis()).coerceAtLeast(0L)
@@ -713,18 +738,18 @@ class App(val act: MainActivity) {
         val dual = dualScreen(g)
         val top = if (!dual) act.topDisplayForGame() else null
         // jogo Android de 2 telas: o ZallOS sai da tela de cima para o painel do jogo aparecer lá (volta sozinho depois)
-        // feitos para o AYN Thor (e o SeedlessDS): lá a tela "principal" é a de cima; no RG DS é a de baixo.
+        // feitos para o AYN Thor: lá a tela "principal" é a de cima; no RG DS é a de baixo.
         // Abre o jogo direto na tela de cima, para ele ficar em cima e o painel embaixo.
-        val flip = dual && (Ports.flipOnRgds(act, g.pkg) || (g.pkg == null && playEmu?.id == "seedlessds"))
+        val flip = dual && Ports.flipOnRgds(act, g.pkg)
         val flipTo = if (flip) act.topDisplayForGame() else null
-        if (dual && g.pkg != null && !flip) act.topDisplayForGame()
+        // SeedlessDS: abre embaixo e ele mesmo põe a outra tela do DS em cima (janela dele, sem depender de toque).
+        // Aberto em cima, o Android barrava a janela dele embaixo até a pessoa tocar no jogo.
+        val seedless = g.pkg == null && playEmu?.id == "seedlessds"
+        if (dual && (g.pkg != null || seedless) && !flip) act.topDisplayForGame()
         val err = Launcher.launch(act, g, store, top ?: flipTo)
         if (err != null) { act.restoreTop(); mode = Mode.LIST; Sfx.play(Sfx.S.ERROR); say(err); return }
         openPkg = if (g.pkg == null) playEmu?.let { Launcher.resolvePackage(act, it, store) } else null
         (g.pkg ?: openPkg)?.let { markOpen(it, g.title + (playEmu?.takeIf { g.pkg == null }?.let { " · ${it.name}" } ?: "")) }
-        // SeedlessDS 1.0.3+: só abre jogos de pastas adicionadas na biblioteca dele
-        if (playEmu?.id == "seedlessds" && !store.flag("seedless_tip")) { store.setFlag("seedless_tip")
-            say("Se o SeedlessDS disser \"Can't open game\": na Biblioteca dele, adicione a pasta onde estão seus jogos de DS (uma vez só)") }
         if (top != null) { playing = g; playAt = System.currentTimeMillis(); achPage = 0; playTab = 0; slot = 1; slots = emptyList(); Saves.reset(); mode = Mode.PLAY; act.enterPlay() }
         else mode = Mode.LIST
         // reabriu depois do login: volta para onde estava
@@ -763,6 +788,7 @@ class App(val act: MainActivity) {
         if (store.cloudAuto && store.driveOn) act.window.decorView.postDelayed({ act.driveSaveNow(quiet = true) }, 4000)
         if (raPkg != null && store.closeEmu) act.window.decorView.postDelayed({ raKill(raPkg, always = true) }, 600)
         else if (quit && store.closeEmu) act.window.decorView.postDelayed({ closeOpen() }, 1500)
+        else if (!quit) closeLeftover(openPkg)   // saiu pelo menu do emulador
         redraw()
     }
 

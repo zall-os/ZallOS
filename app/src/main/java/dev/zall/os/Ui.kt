@@ -32,6 +32,14 @@ object Pal {
         Triple("Amarelo", 0xFFFFD45C.toInt(), 0xFFC99A00.toInt()), Triple("Verde", 0xFF7BE07B.toInt(), 0xFF2E9E46.toInt()))
     var tint = 0
     val accent get() = tints.getOrElse(tint) { tints[0] }.let { if (hd) it.second else if (hl) it.third else 0xFF2F8CFF.toInt() }
+    /** degradê do botão JOGAR: a cor de destaque escolhida indo para um tom vizinho mais claro */
+    val playFrom get() = tints.getOrElse(tint) { tints[0] }.second.let { shade(it, 0f, .85f) }
+    val playTo get() = tints.getOrElse(tint) { tints[0] }.second.let { shade(it, 38f, 1.12f) }
+    private fun shade(c: Int, hue: Float, light: Float): Int {
+        val h = FloatArray(3); android.graphics.Color.colorToHSV(c, h)
+        h[0] = (h[0] + hue + 360f) % 360f; h[2] = (h[2] * light).coerceIn(0f, 1f); if (light < 1f) h[1] = (h[1] * 1.1f).coerceAtMost(1f)
+        return android.graphics.Color.HSVToColor(h)
+    }
     /** vidro: escuro translúcido no tema escuro, branco leitoso no claro */
     val glass get() = if (dark) 0x66101418 else 0xA6FFFFFF.toInt()
     val edge get() = if (dark) 0x33FFFFFF else 0x1F000000

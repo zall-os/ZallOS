@@ -611,6 +611,10 @@ object Tr {
         "no aparelho" to "on the device", "Aparelho" to "Device",
         "ONLINE AGORA — " to "ONLINE NOW — ", "ZallArquivos" to "ZallFiles",
         "Loja" to "Store",
+        "O SeedlessDS só abre jogos de pastas que estão na Biblioteca dele." to "SeedlessDS only opens games from folders in its Library.",
+        "Se ele disser \"Can't open game\": toque em OPEN LIBRARY, adicione a pasta \"" to "If it says \"Can't open game\": tap OPEN LIBRARY, add the folder \"",
+        "\" e abra o jogo de novo. É uma vez só e vale para todas as pastas dentro dela." to "\" and open the game again. Just once, and it covers every folder inside it.",
+        "Abrir o jogo" to "Open the game", "Agora não" to "Not now",
         // Loja
         "1 Tela" to "1 Screen", "2 Telas" to "Dual screen", "Ports de PC" to "PC ports", "Grátis" to "Free",
         " Feito para o AYN Thor: no RG DS o painel de cima pode ficar mais apertado." to " Made for the AYN Thor: on the RG DS the top panel may be a bit cramped.",

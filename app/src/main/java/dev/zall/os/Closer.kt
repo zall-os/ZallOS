@@ -19,6 +19,7 @@ class Closer : AccessibilityService() {
         @Volatile private var until = 0L
         @Volatile private var step = 0
 
+        private val OK = listOf("OK", "Aceptar", "Confirmar")
         private val FORCE = listOf("Forçar parada", "Forçar interrupção", "Forçar paragem", "Forçar fechamento", "Force stop", "Forzar detención", "Forzar cierre")
 
         fun available() = instance != null
@@ -33,7 +34,8 @@ class Closer : AccessibilityService() {
             p.waitFor(3, TimeUnit.SECONDS) && p.exitValue() == 0
         }.getOrDefault(false)
 
-        fun arm(pkg: String) { target = pkg; step = 0; until = System.currentTimeMillis() + 7000 }
+        @Volatile private var armedAt = 0L
+        fun arm(pkg: String) { target = pkg; step = 0; armedAt = System.currentTimeMillis(); until = armedAt + 7000 }
     }
 
     override fun onServiceConnected() { instance = this }
@@ -46,15 +48,28 @@ class Closer : AccessibilityService() {
         if (target == null) return
         if (System.currentTimeMillis() > until) { finish(); return }
         // a tela de Configurações abre na tela de cima: procura a janela dela em todas as telas, não só na que tem o foco
-        val root = settingsRoot() ?: return
+        // Configurações abre em mais de uma janela (uma de passagem, vazia): procura em todas
+        val roots = settingsRoots()
+        if (roots.isEmpty()) return
         if (step == 0) {
-            val btn = FORCE.asSequence().flatMap { root.findAccessibilityNodeInfosByText(it).asSequence() }.firstOrNull() ?: return
-            if (!btn.isEnabled) { finish(); return }          // já estava parado
+            val btn = roots.asSequence().mapNotNull { findText(it, FORCE, exact = false) }.firstOrNull() ?: return
+            // ao abrir, o botão fica desativado um instante (o Android confere se o app roda): espera ativar;
+            // só desiste depois de 3 s (aí o app já estava parado)
+            if (!btn.isEnabled || !clickableEnabled(btn)) { if (System.currentTimeMillis() - armedAt > 3000) finish(); return }
             if (click(btn)) step = 1
         } else {
-            val ok = root.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull() ?: return
-            if (click(ok)) { step = 2; root.postDelayedFinish() }
+            // Android 14: a confirmação é feita em Compose, sem o id android:id/button1 — procura o botão pelo texto
+            val ok = roots.asSequence().mapNotNull { root -> root.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull()
+                ?: findText(root, OK, exact = true) }
+                .firstOrNull() ?: return
+            if (click(ok)) { step = 2; roots.first().postDelayedFinish() }
         }
+    }
+
+    private fun settingsRoots(): List<AccessibilityNodeInfo> {
+        val wins = if (android.os.Build.VERSION.SDK_INT >= 30) runCatching { getWindowsOnAllDisplays().let { m -> (0 until m.size()).flatMap { m.valueAt(it) } } }.getOrDefault(windows) else windows
+        val all = listOfNotNull(rootInActiveWindow) + wins.mapNotNull { runCatching { it.root }.getOrNull() }
+        return all.filter { it.packageName?.toString() == "com.android.settings" }
     }
 
     private fun settingsRoot(): AccessibilityNodeInfo? {
@@ -85,6 +100,21 @@ class Closer : AccessibilityService() {
     }.getOrNull()
 
     private fun AccessibilityNodeInfo.postDelayedFinish() { android.os.Handler(mainLooper).postDelayed({ finish() }, 350) }
+
+    /** procura um texto percorrendo a tela toda (a busca do Android não acha nada nas telas novas feitas em Compose) */
+    private fun findText(n: AccessibilityNodeInfo?, texts: List<String>, exact: Boolean, depth: Int = 0): AccessibilityNodeInfo? {
+        if (n == null || depth > 40) return null
+        val t = n.text?.toString()?.trim()
+        if (t != null && texts.any { if (exact) t.equals(it, true) else t.contains(it, true) }) return n
+        for (i in 0 until n.childCount) findText(runCatching { n.getChild(i) }.getOrNull(), texts, exact, depth + 1)?.let { return it }
+        return null
+    }
+
+    private fun clickableEnabled(n: AccessibilityNodeInfo): Boolean {
+        var x: AccessibilityNodeInfo? = n
+        while (x != null && !x.isClickable) x = x.parent
+        return x?.isEnabled == true
+    }
 
     private fun click(n: AccessibilityNodeInfo): Boolean {
         var x: AccessibilityNodeInfo? = n
