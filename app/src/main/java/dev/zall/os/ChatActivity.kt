@@ -50,7 +50,7 @@ class ChatActivity : Activity() {
 
         // ---- salas ----
         val rooms = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(side); setPadding(px(8), px(10), px(8), px(8)) }
-        rooms.addView(TextView(this).apply { this.text = "COMUNIDADE"; textSize = 10f; setTextColor(muted); typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.12f; setPadding(px(6), 0, 0, px(8)) })
+        rooms.addView(TextView(this).apply { this.text = Tr.t("COMUNIDADE"); textSize = 10f; setTextColor(muted); typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.12f; setPadding(px(6), 0, 0, px(8)) })
         Chat.rooms.forEachIndexed { i, r ->
             val v = TextView(this).apply {
                 textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setPadding(px(8), px(7), px(8), px(7)); isSingleLine = true
@@ -60,7 +60,7 @@ class ChatActivity : Activity() {
             rooms.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(2) })
         }
         rooms.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
-        rooms.addView(TextView(this).apply { this.text = "L/R troca de sala\nquem está online:\ntela de cima\nB volta"; textSize = 9f; setTextColor(muted); setPadding(px(6), 0, 0, 0) })
+        rooms.addView(TextView(this).apply { this.text = Tr.t("L/R troca de sala\nquem está online:\ntela de cima\nB volta"); textSize = 9f; setTextColor(muted); setPadding(px(6), 0, 0, 0) })
         root.addView(rooms, LinearLayout.LayoutParams(px(118), -1))
 
         // ---- conversa ----
@@ -81,6 +81,7 @@ class ChatActivity : Activity() {
         // caixa de escrever: sempre aberta
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(10), px(6), px(10), px(8)) }
         input = EditText(this).apply {
+            setOnTouchListener { _, _ -> typing = true; false }   // tocou no campo: está digitando
             textSize = 13f; setTextColor(fg); setHintTextColor(muted); setSingleLine()
             // teclado por cima, sem tela cheia: a conversa continua visível enquanto você digita
             imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
@@ -109,7 +110,7 @@ class ChatActivity : Activity() {
 
     private fun pick(i: Int) {
         Chat.room = i; Chat.open(i)
-        input.hint = "Conversar em #" + Chat.rooms[i].name.lowercase()
+        input.hint = Tr.t("Conversar em #") + Chat.rooms[i].name.lowercase()
         refresh(); list.post { list.setSelection(shown.size - 1) }
         Chat.onAny?.invoke()
     }
@@ -124,7 +125,7 @@ class ChatActivity : Activity() {
         }
         title.text = "# " + Chat.rooms[i].name.lowercase()
         val l = Chat.list(i)
-        status.text = when { l == null && Chat.error != null -> Chat.error; l == null -> "entrando…"; l.isEmpty() -> "ninguém falou nas últimas 12 h"; else -> "${l.size} mensagens · somem em 12 h" }
+        status.text = Tr.t(when { l == null && Chat.error != null -> Chat.error; l == null -> "entrando…"; l.isEmpty() -> "ninguém falou nas últimas 12 h"; else -> "${l.size} mensagens · somem em 12 h" })
         val atEnd = list.lastVisiblePosition >= shown.size - 2
         shown = l ?: emptyList()
         (list.adapter as BaseAdapter).notifyDataSetChanged()
@@ -133,24 +134,28 @@ class ChatActivity : Activity() {
 
     private fun send() {
         val t = input.text.toString().trim(); if (t.isEmpty()) return
-        Chat.blocked(t)?.let { status.text = it; status.setTextColor(0xFFFF8C8C.toInt()); return }
+        Chat.blocked(t)?.let { status.text = Tr.t(it); status.setTextColor(0xFFFF8C8C.toInt()); return }
         status.setTextColor(muted)
         input.setText("")
-        Chat.send(Chat.room, Store(this).profileName.ifBlank { "Jogador" }, t) { err -> runOnUiThread { if (err != null) { status.text = err; input.setText(t) } else refresh() } }
+        Chat.send(Chat.room, Store(this).profileName.ifBlank { "Jogador" }, t) { err -> runOnUiThread { if (err != null) { status.text = Tr.t(err); input.setText(t) } else refresh() } }
     }
 
     private fun keys(show: Boolean) {
         val im = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        typing = show
         if (show) { input.requestFocus(); im.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT) } else { im.hideSoftInputFromWindow(input.windowToken, 0); list.requestFocus() }
     }
 
+    /** digitando no campo de mensagem (o foco pode ficar no campo mesmo com o teclado fechado) */
+    private var typing = false
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val k = e.keyCode; val down = e.action == KeyEvent.ACTION_DOWN
-        if (input.hasFocus() && k != KeyEvent.KEYCODE_BUTTON_B && k != KeyEvent.KEYCODE_BACK && k != KeyEvent.KEYCODE_BUTTON_L1 && k != KeyEvent.KEYCODE_BUTTON_R1
+        if (typing && input.hasFocus() && k != KeyEvent.KEYCODE_BUTTON_B && k != KeyEvent.KEYCODE_BACK && k != KeyEvent.KEYCODE_BUTTON_L1 && k != KeyEvent.KEYCODE_BUTTON_R1
             && k != KeyEvent.KEYCODE_DPAD_UP && k != KeyEvent.KEYCODE_DPAD_DOWN) return super.dispatchKeyEvent(e)
         if (!down) return true
         when (k) {
-            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (input.hasFocus()) keys(false) else finish()
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (typing) keys(false) else finish()
             KeyEvent.KEYCODE_BUTTON_L1 -> pick((Chat.room + Chat.rooms.size - 1) % Chat.rooms.size)
             KeyEvent.KEYCODE_BUTTON_R1 -> pick((Chat.room + 1) % Chat.rooms.size)
             KeyEvent.KEYCODE_DPAD_UP -> list.smoothScrollBy(-px(80), 120)

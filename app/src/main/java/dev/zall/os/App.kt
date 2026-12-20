@@ -140,7 +140,9 @@ class App(val act: MainActivity) {
     fun setupItems(): List<Opt> {
         val next = Opt(if (step == steps.lastIndex) "Começar" else "Continuar", "›") { nextStep() }
         val items = when (step) {
-            0 -> listOf(Opt("Nome do perfil", store.profileName.ifEmpty { "toque para escrever" }) { act.askName() })
+            0 -> listOf(Opt("🌐 Idioma", if (store.lang == "en") "‹ English ›" else "‹ Português ›", true) {
+                    store.lang = if (store.lang == "en") "pt" else "en"; Tr.en = store.lang == "en"; redraw() },
+                Opt("Nome do perfil", store.profileName.ifEmpty { "toque para escrever" }) { act.askName() })
             1 -> act.volumes().map { (name, root, free) ->
                 val dir = java.io.File(root, "ZallOS")
                 val cur = Catalog.userDir().absolutePath == dir.absolutePath

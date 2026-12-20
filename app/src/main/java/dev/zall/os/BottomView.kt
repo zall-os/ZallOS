@@ -220,7 +220,7 @@ class BottomView(ctx: Context, private val app: App) : View(ctx) {
         var y = cy - (ls.size * size * 1.15f + 70f) / 2 + size
         for (l in ls) { ui.txt(c, l, x, y, size, Pal.text, maxW = w, weight = 900); y += size * 1.15f }
         val sys = Catalog.sys(t.id)
-        val chip = when (t.id) { "opt" -> "Ajustes"; "lib" -> "Conquistas"; "free" -> "Homebrew grátis"; else -> ui.games(app.list(t.id).size) }
+        val chip = when (t.id) { "opt" -> "Ajustes"; "lib" -> "Conquistas"; "free" -> "Homebrew grátis"; "apps" -> "4 apps"; "store" -> "Loja de jogos grátis"; else -> ui.games(app.list(t.id).size) }
         val cw = ui.width(chip, 12f) + 22f
         ui.round(c, x, y, cw, 26f, 13f, t.color); ui.txt(c, chip, x + 11f, y + 17f, 12f, Color.WHITE)
         y += 50f

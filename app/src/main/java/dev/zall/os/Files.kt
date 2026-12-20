@@ -143,7 +143,7 @@ object Files {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    private fun page(title: String, items: List<Triple<String, String, Boolean>>, sizes: Map<String, String>?, canUpload: Boolean = false): String = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+    private fun page(title: String, items: List<Triple<String, String, Boolean>>, sizes: Map<String, String>?, canUpload: Boolean = false): String = """<!doctype html><html lang="${if (Tr.en) "en" else "pt-BR"}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ZallOS · ${esc(title)}</title><style>
 body{margin:0;font:15px system-ui,sans-serif;background:#15171c;color:#eef0f4}
 header{padding:18px 22px;background:#1f232b;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -154,17 +154,17 @@ li a:hover{background:#262b35}.d{font-weight:700}.s{color:#8a90a0;font-size:13px
 #drop{margin:12px 14px;border:2px dashed #3a4050;border-radius:14px;padding:22px;text-align:center;color:#8a90a0}
 #drop.on{border-color:#7b5cff;color:#fff}#st{padding:0 22px;color:#3ecf8e}
 </style></head><body><header><a class="btn" href="../">↑</a><h1>${esc(title)}</h1>
-${if (canUpload) """<button class="btn" onclick="nf()">Nova pasta</button><label class="btn">Enviar arquivos<input id="f" type="file" multiple hidden></label>""" else ""}</header>
-${if (canUpload) """<div id="drop">Arraste jogos e arquivos aqui para mandar para o console</div><p id="st"></p>""" else ""}
+${if (canUpload) """<button class="btn" onclick="nf()">${Tr.t("Nova pasta")}</button><label class="btn">${Tr.t("Enviar arquivos")}<input id="f" type="file" multiple hidden></label>""" else ""}</header>
+${if (canUpload) """<div id="drop">${Tr.t("Arraste jogos e arquivos aqui para mandar para o console")}</div><p id="st"></p>""" else ""}
 <ul>${items.joinToString("") { (n, h, d) -> """<li><a href="${esc(h)}"${if (d) "" else " download"}><span class="${if (d) "d" else ""}">${if (d) "📁 " else ""}${esc(n)}</span><span class="s">${if (d) "" else sizes?.get(h) ?: ""}</span></a></li>""" }}</ul>
 <script>
 const st=document.getElementById('st');
-async function up(files){for(const f of files){st.textContent='Enviando '+f.name+'…';
- const r=await fetch('?name='+encodeURIComponent(f.name),{method:'PUT',body:f});st.textContent=r.ok?'✓ '+f.name+' enviado':'Erro ao enviar '+f.name}
+async function up(files){for(const f of files){st.textContent='${Tr.t("Enviando ")}'+f.name+'…';
+ const r=await fetch('?name='+encodeURIComponent(f.name),{method:'PUT',body:f});st.textContent=r.ok?'✓ '+f.name+'${Tr.t(" enviado")}':'${Tr.t("Erro ao enviar ")}'+f.name}
  setTimeout(()=>location.reload(),600)}
 const fi=document.getElementById('f');if(fi)fi.onchange=()=>up(fi.files);
 const d=document.getElementById('drop');if(d){d.ondragover=e=>{e.preventDefault();d.classList.add('on')};d.ondragleave=()=>d.classList.remove('on');
  d.ondrop=e=>{e.preventDefault();d.classList.remove('on');up(e.dataTransfer.files)}}
-async function nf(){const n=prompt('Nome da pasta');if(n){await fetch('?mkdir='+encodeURIComponent(n),{method:'POST'});location.reload()}}
+async function nf(){const n=prompt('${Tr.t("Nome da pasta")}');if(n){await fetch('?mkdir='+encodeURIComponent(n),{method:'POST'});location.reload()}}
 </script></body></html>"""
 }

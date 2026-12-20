@@ -61,7 +61,7 @@ class WebActivity : Activity() {
         row.addView(btn("▶") { if (web.canGoForward()) web.goForward() })
         row.addView(btn("⟳") { web.reload() })
         bar = EditText(this).apply {
-            setSingleLine(); textSize = 13f; setTextColor(Color.WHITE); setHintTextColor(0x88FFFFFF.toInt()); hint = "Pesquise ou digite um endereço"
+            setSingleLine(); textSize = 13f; setTextColor(Color.WHITE); setHintTextColor(0x88FFFFFF.toInt()); hint = Tr.t("Pesquise ou digite um endereço")
             imeOptions = EditorInfo.IME_ACTION_GO; setSelectAllOnFocus(true)
             setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
             background = GradientDrawable().apply { cornerRadius = 15 * dp; setColor(0x22FFFFFF); setStroke(1, 0x33FFFFFF) }
@@ -129,7 +129,7 @@ class WebActivity : Activity() {
         web.loadUrl(url); bar.clearFocus(); hideKeys(); web.requestFocus()
     }
 
-    private fun home() { web.loadDataWithBaseURL(HOME_URL, HOME, "text/html", "utf-8", null); bar.setText("") }
+    private fun home() { web.loadDataWithBaseURL(HOME_URL, if (!Tr.en) HOME else HOME.replace("Direcional move o cursor · A clica · X digita o endereço", Tr.t("Direcional move o cursor · A clica · X digita o endereço")).replace(">Detonados<", ">" + Tr.t("Detonados") + "<").replace("placeholder=\"Pesquisar na web\"", "placeholder=\"Search the web\"").replace(">Ir</button>", ">Go</button>").replace("Wikipédia", "Wikipedia").replace("pt.wikipedia.org", "en.wikipedia.org").replace("<html>", "<html lang=\"en\">"), "text/html", "utf-8", null); bar.setText("") }
 
     private fun hideKeys() { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(bar.windowToken, 0) }
     private fun editUrl() { bar.requestFocus(); bar.selectAll(); (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(bar, InputMethodManager.SHOW_IMPLICIT) }

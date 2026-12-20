@@ -116,7 +116,7 @@ class TopView(ctx: Context, private val app: App) : View(ctx) {
         val st = app.stepInfo(); val H = height / ui.u
         val sz = 104f; val gap = 14f
         for (r in -1..4) for (k in -1..6) ui.round(c, 8f + k * (sz + gap) - 40f, 18f + r * (sz + gap), sz, sz, 20f, if (Pal.dark) 0x0FFFFFFF else 0x0A000000)
-        ui.txt(c, "PASSO ${app.step + 1} DE ${app.steps.size}", 320f, 34f, 12f, Pal.muted, align = android.graphics.Paint.Align.CENTER, weight = 900, spacing = 2f)
+        ui.txt(c, if (Tr.en) "STEP ${app.step + 1} OF ${app.steps.size}" else "PASSO ${app.step + 1} DE ${app.steps.size}", 320f, 34f, 12f, Pal.muted, align = android.graphics.Paint.Align.CENTER, weight = 900, spacing = 2f)
         ui.txt(c, st.title.uppercase(), 320f, 72f, 30f, Pal.text, maxW = 600f, align = android.graphics.Paint.Align.CENTER, weight = 900)
         val fl = (Math.sin(System.currentTimeMillis() / 600.0) * 5).toFloat()
         if (app.stepKey() == "visual") {
