@@ -34,14 +34,14 @@ gradlew assembleRelease
 
 O APK sai em `app/build/outputs/apk/release/` (cerca de 2 MB). Pelo Android Studio, basta abrir esta pasta.
 
-Para as capas funcionarem, coloque em `local.properties` as credenciais de desenvolvedor do ScreenScraper (pedidas no fórum do screenscraper.fr; são do app, não do usuário):
+As capas vêm do libretro-thumbnails, sem login. Para usar também o ScreenScraper, coloque em `local.properties` as credenciais de desenvolvedor do ScreenScraper (pedidas no fórum do screenscraper.fr; são do app, não do usuário):
 
 ```
 ss.devid=SEU_DEVID
 ss.devpassword=SUA_SENHA_DEV
 ```
 
-Sem elas o app funciona, mas não baixa imagens. Instale no RG DS com `adb install app-release.apk`, ou copie o arquivo pelo cartão.
+Instale no RG DS com `adb install app-release.apk`, ou copie o arquivo pelo cartão.
 
 ## Pastas no aparelho
 
